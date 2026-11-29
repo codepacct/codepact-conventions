@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+No unreleased changes.
+
+## [0.2.0] - 2026-11-29
+
 ### Added
 
 - `--json` output for the configuration validator.
