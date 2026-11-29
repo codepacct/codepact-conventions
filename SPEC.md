@@ -21,9 +21,9 @@ structurally impossible rather than caught by luck.
 
 ## Terms
 
-- **Code** — the `u32` discriminant of a `#[contracterror]` enum variant.
-- **Block** — a contiguous inclusive range of codes reserved for one contract.
-- **Registry** — the full set of codes a workspace defines, and their meanings.
+- **Code**: the `u32` discriminant of a `#[contracterror]` enum variant.
+- **Block**: a contiguous inclusive range of codes reserved for one contract.
+- **Registry**: the full set of codes a workspace defines, and their meanings.
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC
 2119.
@@ -139,8 +139,8 @@ down and let CI enforce it.
 | 3. One block per contract | `validate-config` | error |
 | 4. No overlap | `validate-config`, `range-overlap` | error |
 | 5. Gaps | `validate-config` | advice |
-| 6. No reuse | Not automatable. Review, and the committed registry. | — |
-| 7. Committed registry | `markdown-out` plus a diff check in CI | — |
+| 6. No reuse | Not automatable. Review, and the committed registry. | n/a |
+| 7. Committed registry | `markdown-out` plus a diff check in CI | n/a |
 
 Rule 6 is the one that will eventually bite, and no tool can catch it, because
 only a human knows whether a meaning changed. This is what the committed

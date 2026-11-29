@@ -8,7 +8,7 @@ reads one JSON file. It makes no network calls and has no dependencies.
 What is worth reporting:
 
 - A configuration that hangs the validator or exhausts memory.
-- A configuration the validator accepts that the spec forbids, or vice versa —
+- A configuration the validator accepts that the spec forbids, or vice versa:
   a **false negative**. Workspaces gate merges on this check, so an allocation
   mistake that slips through can reach a deployed contract, where an error code
   cannot be changed without breaking every integrator.
