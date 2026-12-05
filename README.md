@@ -18,6 +18,8 @@ caught by luck.
 - **[schema/codepact.config.schema.json](schema/codepact.config.schema.json)**:
   JSON Schema for `codepact.config.json`, so your editor completes and validates
   it as you type.
+- **[schema/validate-output.schema.json](schema/validate-output.schema.json)**:
+  JSON Schema for the validator's `--json` output.
 - **`bin/validate-config.js`**: checks the things a schema cannot express.
 - **`docs/EXAMPLES.md`**: worked allocations for common workspace shapes.
 
