@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org",
+  "$id": "https://githubusercontent.com",
+  "title": "Codepact validator JSON output",
+  "description": "JSON output emitted by bin/validate-config.js when invoked with --json.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "file",
+    "findings",
+    "summary",
+    "strict"
+  ],
+  "properties": {
+    "file": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Path to the configuration file that was validated."
+    },
+    "findings": {
+      "type": "array",
+      "description": "Ordered list of validation errors and advisory notes.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "severity",
+          "rule",
+          "spec",
+          "message"
+        ],
+        "properties": {
+          "severity": {
+            "type": "string",
+            "enum": [
+              "error",
+              "advice"
+            ],
+            "description": "Finding severity level ('error' fails validation; 'advice' fails only under --strict)."
+          },
+          "rule": {
+            "type": "string",
+            "enum": [
+              "block-overlap",
+              "duplicate-ignore",
+              "gapless-allocation",
+              "inverted-block",
+              "malformed",
+              "reserved-range",
+              "suppressed-error-rule",
+              "unknown-key",
+              "unknown-rule"
+            ],
+            "description": "Stable validator rule identifier."
+          },
+          "spec": {
+            "type": "string",
+            "enum": [
+              "-",
+              "2",
+              "3",
+              "4",
+              "5"
+            ],
+            "description": "SPEC.md rule number enforced by this finding, or '-' if not tied to a numbered spec rule."
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Human-readable explanation of the finding."
+          }
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "errors",
+        "advice"
+      ],
+      "description": "Aggregate counts of findings grouped by severity.",
+      "properties": {
+        "errors": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Total number of findings with severity 'error'."
+        },
+        "advice": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Total number of findings with severity 'advice'."
+        }
+      }
+    },
+    "strict": {
+      "type": "boolean",
+      "description": "Whether --strict mode was enabled during validation."
+    }
+  }
+}

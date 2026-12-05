@@ -156,3 +156,72 @@ test("error findings exit 1, and malformed JSON or missing files exit 2", () => 
 		rmSync(dir, { recursive: true, force: true })
 	}
 })
+
+function assertMatchesSchema(value, schema, path = "$") {
+  if (schema.enum) {
+    assert.ok(schema.enum.includes(value), `${path}: expected one of ${JSON.stringify(schema.enum)}, got ${JSON.stringify(value)}`);
+  }
+  if (schema.type === "object") {
+    assert.equal(typeof value, "object", `${path}: expected object`);
+    assert.ok(value !== null && !Array.isArray(value), `${path}: expected non-null object`);
+    for (const key of schema.required ?? []) {
+      assert.ok(Object.prototype.hasOwnProperty.call(value, key), `${path}: missing required key "${key}"`);
+    }
+    if (schema.additionalProperties === false && schema.properties) {
+      for (const key of Object.keys(value)) {
+        assert.ok(Object.prototype.hasOwnProperty.call(schema.properties, key), `${path}: unexpected key "${key}"`);
+      }
+    }
+    for (const [key, propSchema] of Object.entries(schema.properties ?? {})) {
+      if (Object.prototype.hasOwnProperty.call(value, key)) {
+        assertMatchesSchema(value[key], propSchema, `${path}.${key}`);
+      }
+    }
+  } else if (schema.type === "array") {
+    assert.ok(Array.isArray(value), `${path}: expected array`);
+    if (schema.items) {
+      value.forEach((item, index) => assertMatchesSchema(item, schema.items, `${path}[${index}]`));
+    }
+  } else if (schema.type === "string") {
+    assert.equal(typeof value, "string", `${path}: expected string`);
+    if (typeof schema.minLength === "number") {
+      assert.ok(value.length >= schema.minLength, `${path}: expected length >= ${schema.minLength}`);
+    }
+  } else if (schema.type === "integer") {
+    assert.equal(typeof value, "number", `${path}: expected integer`);
+    assert.ok(Number.isInteger(value), `${path}: expected integer`);
+    if (typeof schema.minimum === "number") {
+      assert.ok(value >= schema.minimum, `${path}: expected >= ${schema.minimum}`);
+    }
+  } else if (schema.type === "boolean") {
+    assert.equal(typeof value, "boolean", `${path}: expected boolean`);
+  }
+}
+
+test("--json output validates against schema/validate-output.schema.json and detects schema drift", () => {
+  const outputSchema = JSON.parse(
+    require("node:fs").readFileSync(join(__dirname, "..", "schema", "validate-output.schema.json"), "utf8")
+  );
+
+  const validRes = runCli(["--json", join(__dirname, "..", "examples", "valid.codepact.config.json")]);
+  assert.equal(validRes.status, 0, validRes.stderr);
+  assertMatchesSchema(JSON.parse(validRes.stdout), outputSchema);
+
+  const invalidRes = runCli(["--json", "--strict", join(__dirname, "..", "examples", "invalid.codepact.config.json")]);
+  assert.equal(invalidRes.status, 1);
+  const sampleOutput = JSON.parse(invalidRes.stdout);
+  assertMatchesSchema(sampleOutput, outputSchema);
+
+  assert.throws(() => {
+    assertMatchesSchema({ ...sampleOutput, renamedField: true }, outputSchema);
+  });
+  assert.throws(() => {
+    assertMatchesSchema(
+      {
+        ...sampleOutput,
+        findings: [{ severity: "warning", rule: "block-overlap", spec: "4", message: "drift" }],
+      },
+      outputSchema
+    );
+  });
+});
