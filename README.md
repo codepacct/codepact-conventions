@@ -141,7 +141,10 @@ range and the reference allocation. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Every change lands through a pull request, including the maintainer's own.
 
-We are exploring what is possible on Stellar, and we are happy to share the journey. The project is open to contributions: fixes, tests, documentation and ideas are all welcome. Every contribution is reviewed with care, and we appreciate the time and thought behind it.
+We are exploring what is possible on Stellar, and we are happy to share the
+journey. The project is open to contributions: fixes, tests, documentation and
+ideas are all welcome. Every contribution is reviewed with care, and we
+appreciate the time and thought behind it.
 
 ## License
 
