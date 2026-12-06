@@ -203,6 +203,12 @@ test("--json output validates against schema/validate-output.schema.json and det
     require("node:fs").readFileSync(join(__dirname, "..", "schema", "validate-output.schema.json"), "utf8")
   );
 
+  assert.equal(outputSchema.$schema, "https://json-schema.org/draft/2020-12/schema");
+  assert.match(
+    outputSchema.$id,
+    /^https:\/\/raw\.githubusercontent\.com\/codepacct\/codepact-conventions\/main\/schema\/validate-output\.schema\.json$/
+  );
+
   const validRes = runCli(["--json", join(__dirname, "..", "examples", "valid.codepact.config.json")]);
   assert.equal(validRes.status, 0, validRes.stderr);
   assertMatchesSchema(JSON.parse(validRes.stdout), outputSchema);
