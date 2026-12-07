@@ -53,17 +53,20 @@ test("valid config exits 0, advice exits 0 without --strict and 1 with --strict"
 		assert.match(clean.stdout, /conforms to the allocation convention/)
 
 		const adviceFile = join(dir, "advice.json")
-		writeFileSync(
-			adviceFile,
-			JSON.stringify({ ranges: { TokenError: [100, 149], RouterError: [150, 199] } }),
-		)
-		const nonStrict = runCli([adviceFile])
-		assert.equal(nonStrict.status, 0, nonStrict.stderr)
-		assert.match(nonStrict.stdout, /advice: gapless-allocation/)
+		for (const [config, rule] of [
+			[{ ranges: { TokenError: [100, 149], RouterError: [150, 199] } }, "gapless-allocation"],
+			[{ ignore: ["implicit-discriminant", "implicit-discriminant"] }, "duplicate-ignore"],
+		]) {
+			writeFileSync(adviceFile, JSON.stringify(config))
 
-		const strict = runCli([adviceFile, "--strict"])
-		assert.equal(strict.status, 1, strict.stderr)
-		assert.match(strict.stdout, /0 error\(s\), 1 advisory note\(s\)/)
+			const nonStrict = runCli([adviceFile])
+			assert.equal(nonStrict.status, 0, nonStrict.stderr)
+			assert.ok(nonStrict.stdout.includes("advice: " + rule))
+
+			const strict = runCli([adviceFile, "--strict"])
+			assert.equal(strict.status, 1, strict.stderr)
+			assert.match(strict.stdout, /0 error\(s\), 1 advisory note\(s\)/)
+		}
 	} finally {
 		rmSync(dir, { recursive: true, force: true })
 	}
