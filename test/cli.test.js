@@ -7,8 +7,8 @@ const { spawnSync } = require("node:child_process")
 
 const cli = require.resolve("../bin/validate-config.js")
 
-function runCli(args) {
-	return spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" })
+function runCli(args, options = {}) {
+	return spawnSync(process.execPath, [cli, ...args], { encoding: "utf8", ...options })
 }
 
 test("--help prints usage and exits 0", () => {
@@ -230,4 +230,40 @@ test("--json output validates against schema/validate-output.schema.json and det
       outputSchema
     );
   });
+});
+
+test("--init sorts generated ranges by enum name regardless of source order", () => {
+  const dir = mkdtempSync(join(tmpdir(), "codepact-init-sort-"));
+  const work = mkdtempSync(join(tmpdir(), "codepact-init-sort-work-"));
+  try {
+    // Source order in a_first.rs has Zeta before Alpha; b_second.rs has Beta.
+    writeFileSync(
+      join(dir, "a_first.rs"),
+      "#[contracterror]\npub enum ZetaError { A = 100 }\n\n#[contracterror]\npub enum AlphaError { B = 200 }\n"
+    );
+    writeFileSync(
+      join(dir, "b_second.rs"),
+      "#[contracterror]\npub enum BetaError { C = 300 }\n"
+    );
+
+    const first = runCli(["--init", dir, "--json"], { cwd: work });
+    assert.equal(first.status, 0, first.stderr);
+    const parsedFirst = JSON.parse(first.stdout);
+    assert.deepEqual(Object.keys(parsedFirst.ranges), ["AlphaError", "BetaError", "ZetaError"]);
+    assert.deepEqual(parsedFirst.enums, ["AlphaError", "BetaError", "ZetaError"]);
+
+    // Repeated run over the same tree produces identical config.
+    const secondWork = mkdtempSync(join(tmpdir(), "codepact-init-sort-work2-"));
+    try {
+      const second = runCli(["--init", dir, "--json"], { cwd: secondWork });
+      assert.equal(second.status, 0, second.stderr);
+      const parsedSecond = JSON.parse(second.stdout);
+      assert.deepEqual(parsedSecond.ranges, parsedFirst.ranges);
+    } finally {
+      rmSync(secondWork, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
+  }
 });

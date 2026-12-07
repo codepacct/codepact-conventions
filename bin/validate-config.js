@@ -92,6 +92,8 @@ function init(directory, json) {
 		return fail('No #[contracterror] enums found under "' + directory + '".')
 	}
 
+	names.sort()
+
 	const target = path.resolve("codepact.config.json")
 	if (fs.existsSync(target)) {
 		return fail('Refusing to overwrite "' + target + '". Move it first.')
