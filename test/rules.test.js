@@ -109,12 +109,13 @@ test("suppressing a warning-severity rule is unremarkable", () => {
 	assert.deepEqual(validateConfig({ ignore: ["implicit-discriminant"] }), [])
 })
 
-test("a rule listed twice is noted", () => {
+test("a rule listed twice is advice, not an error", () => {
 	const findings = validateConfig({
 		ignore: ["implicit-discriminant", "implicit-discriminant"],
 	})
 
 	assert.deepEqual(rules(findings), ["duplicate-ignore"])
+	assert.equal(findings[0].severity, "advice")
 })
 
 test("a non-object configuration is reported, not thrown", () => {
