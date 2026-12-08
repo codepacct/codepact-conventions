@@ -85,6 +85,59 @@ test("--json returns findings and a summary", () => {
 	}
 })
 
+
+test("--init aligns every starter block to a multiple of 100", () => {
+	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-align-"))
+	const previous = process.cwd()
+	try {
+		const contracts = join(dir, "contracts")
+		mkdirSync(contracts)
+
+		writeFileSync(
+			join(contracts, "alpha.rs"),
+			"#[contracterror]\npub enum AlphaError { First = 100 }\n",
+		)
+		writeFileSync(
+			join(contracts, "beta.rs"),
+			"#[contracterror]\npub enum BetaError { Second = 200 }\n",
+		)
+		writeFileSync(
+			join(contracts, "gamma.rs"),
+			"#[contracterror]\npub enum GammaError { Third = 300 }\n",
+		)
+
+		process.chdir(dir)
+		const result = runCli(["--init", contracts, "--json"])
+		assert.equal(result.status, 0, result.stderr)
+
+		const report = JSON.parse(result.stdout)
+		assert.equal(report.enums.length, 3)
+		assert.equal(Object.keys(report.ranges).length, 3)
+
+		const ranges = report.enums
+			.map((name) => report.ranges[name])
+			.sort((a, b) => a[0] - b[0])
+
+		for (const [low] of ranges) {
+			assert.equal(
+				low % 100,
+				0,
+				`Expected block start ${low} to be a multiple of 100`,
+			)
+		}
+
+		for (let i = 1; i < ranges.length; i++) {
+			assert.ok(
+				ranges[i][0] > ranges[i - 1][1],
+				`Blocks overlap: ${ranges[i - 1]} and ${ranges[i]}`,
+			)
+		}
+	} finally {
+		process.chdir(previous)
+		rmSync(dir, { recursive: true, force: true })
+	}
+})
+
 test("--init writes a starter config and refuses to overwrite it", () => {
 	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-init-"))
 	const previous = process.cwd()
@@ -105,7 +158,7 @@ test("--init writes a starter config and refuses to overwrite it", () => {
 		const report = JSON.parse(first.stdout)
 		assert.deepEqual(report.enums, ["RouterError", "TokenError"])
 		assert.deepEqual(report.ranges.RouterError, [100, 199])
-		assert.deepEqual(report.ranges.TokenError, [210, 309])
+		assert.deepEqual(report.ranges.TokenError, [200, 299])
 		assert.ok(existsSync(join(dir, "codepact.config.json")))
 
 		const config = JSON.parse(readFileSync(join(dir, "codepact.config.json"), "utf8"))
