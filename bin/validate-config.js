@@ -140,6 +140,7 @@ function main(argv) {
 	}
 
 	if (initIndex !== -1) {
+		if (strict) return fail("--strict is only supported when validating a config.\n" + USAGE)
 		const directory = args[initIndex + 1]
 		if (!directory || directory.startsWith("-")) {
 			return fail("--init requires a directory.\n" + USAGE)
