@@ -134,6 +134,25 @@ test("--init reports a directory with no error enums", () => {
 	}
 })
 
+test("--init rejects --strict instead of silently ignoring it", () => {
+	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-init-strict-"))
+	try {
+		writeFileSync(
+			join(dir, "token.rs"),
+			"#[contracterror]\npub enum TokenError { NotInit = 100 }\n",
+		)
+		const result = spawnSync(process.execPath, [cli, "--init", dir, "--strict"], {
+			cwd: dir,
+			encoding: "utf8",
+		})
+		assert.equal(result.status, 2, result.stderr)
+		assert.match(result.stderr, /--strict is only supported when validating a config/)
+		assert.equal(existsSync(join(dir, "codepact.config.json")), false)
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
+})
+
 test("error findings exit 1, and malformed JSON or missing files exit 2", () => {
 	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-err-"))
 	try {
