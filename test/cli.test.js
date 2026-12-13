@@ -157,6 +157,27 @@ test("error findings exit 1, and malformed JSON or missing files exit 2", () => 
 	}
 })
 
+test("non-object config roots exit 1 with malformed rule", () => {
+	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-root-"))
+	try {
+		const cases = [
+			["array.json", "[]"],
+			["string.json", JSON.stringify("{}")],
+			["null.json", "null"],
+		]
+		for (const [name, contents] of cases) {
+			const file = join(dir, name)
+			writeFileSync(file, contents)
+			const result = runCli([file])
+			assert.equal(result.status, 1, `${name}: ${result.stderr}`)
+			assert.match(result.stdout, /error: malformed/)
+			assert.match(result.stdout, /configuration must be a JSON object/)
+		}
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
+})
+
 function assertMatchesSchema(value, schema, path = "$") {
   if (schema.enum) {
     assert.ok(schema.enum.includes(value), `${path}: expected one of ${JSON.stringify(schema.enum)}, got ${JSON.stringify(value)}`);

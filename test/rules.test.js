@@ -118,9 +118,11 @@ test("a rule listed twice is noted", () => {
 })
 
 test("a non-object configuration is reported, not thrown", () => {
-	assert.deepEqual(rules(validateConfig([])), ["malformed"])
-	assert.deepEqual(rules(validateConfig(null)), ["malformed"])
-	assert.deepEqual(rules(validateConfig("{}")), ["malformed"])
+	for (const value of [[], null, "{}"]) {
+		const findings = validateConfig(value)
+		assert.deepEqual(rules(findings), ["malformed"])
+		assert.match(findings[0].message, /configuration must be a JSON object/)
+	}
 })
 
 test("several independent mistakes are all reported in one pass", () => {
