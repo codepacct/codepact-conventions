@@ -1,7 +1,12 @@
 const test = require("node:test")
 const assert = require("node:assert/strict")
+const { mkdtempSync, rmSync, writeFileSync } = require("node:fs")
+const { tmpdir } = require("node:os")
+const { join } = require("node:path")
+const { spawnSync } = require("node:child_process")
 
 const { validateConfig, summarize } = require("../src/rules.js")
+const cli = require.resolve("../bin/validate-config.js")
 
 const rules = (findings) => findings.map((entry) => entry.rule)
 
@@ -109,12 +114,31 @@ test("suppressing a warning-severity rule is unremarkable", () => {
 	assert.deepEqual(validateConfig({ ignore: ["implicit-discriminant"] }), [])
 })
 
-test("a rule listed twice is noted", () => {
-	const findings = validateConfig({
+test("a rule listed twice is noted as advice and fails under --strict", () => {
+	const config = {
 		ignore: ["implicit-discriminant", "implicit-discriminant"],
-	})
+	}
+	const findings = validateConfig(config)
 
 	assert.deepEqual(rules(findings), ["duplicate-ignore"])
+	assert.equal(findings[0].severity, "advice")
+	assert.equal(summarize(findings).errors, 0)
+
+	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-dup-"))
+	try {
+		const file = join(dir, "config.json")
+		writeFileSync(file, JSON.stringify(config))
+
+		const nonStrict = spawnSync(process.execPath, [cli, file], { encoding: "utf8" })
+		assert.equal(nonStrict.status, 0, nonStrict.stderr)
+		assert.match(nonStrict.stdout, /advice: duplicate-ignore/)
+
+		const strict = spawnSync(process.execPath, [cli, file, "--strict"], { encoding: "utf8" })
+		assert.equal(strict.status, 1, strict.stderr)
+		assert.match(strict.stdout, /advice: duplicate-ignore/)
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
 })
 
 test("a non-object configuration is reported, not thrown", () => {
