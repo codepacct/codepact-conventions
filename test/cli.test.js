@@ -120,6 +120,45 @@ test("--init writes a starter config and refuses to overwrite it", () => {
 	}
 })
 
+test("--init --start sets the first low bound and rejects values below 100", () => {
+	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-start-"))
+	const previous = process.cwd()
+	try {
+		const contracts = join(dir, "contracts")
+		mkdirSync(contracts)
+		writeFileSync(
+			join(contracts, "token.rs"),
+			"#[contracterror]\npub enum TokenError { NotInit = 1000 }\n",
+		)
+		writeFileSync(
+			join(contracts, "router.rs"),
+			"#[contracterror]\npub enum RouterError { Bad = 1110 }\n",
+		)
+		process.chdir(dir)
+
+		for (const badStart of ["99", "0", "-10", "abc"]) {
+			const invalid = runCli(["--init", contracts, "--start", badStart])
+			assert.equal(invalid.status, 2)
+			assert.match(invalid.stderr, /--start (must be|requires) an integer >= 100/)
+			assert.ok(!existsSync(join(dir, "codepact.config.json")))
+		}
+
+		const missingValue = runCli(["--init", contracts, "--start"])
+		assert.equal(missingValue.status, 2)
+		assert.match(missingValue.stderr, /--start requires an integer >= 100/)
+
+		const custom = runCli(["--init", contracts, "--start", "1000", "--json"])
+		assert.equal(custom.status, 0, custom.stderr)
+		const report = JSON.parse(custom.stdout)
+		assert.deepEqual(report.enums, ["RouterError", "TokenError"])
+		assert.deepEqual(report.ranges.RouterError, [1000, 1099])
+		assert.deepEqual(report.ranges.TokenError, [1110, 1209])
+	} finally {
+		process.chdir(previous)
+		rmSync(dir, { recursive: true, force: true })
+	}
+})
+
 test("--init reports a directory with no error enums", () => {
 	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-empty-"))
 	const previous = process.cwd()

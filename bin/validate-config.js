@@ -4,7 +4,7 @@
  * Validate a codepact.config.json against SPEC.md, or generate a starter file.
  *
  *   node bin/validate-config.js path/to/codepact.config.json [--strict] [--json]
- *   node bin/validate-config.js --init contracts/ [--json]
+ *   node bin/validate-config.js --init contracts/ [--start <n>] [--json]
  *
  * Exit codes: 0 clean, 1 findings, 2 could not run.
  */
@@ -21,12 +21,13 @@ const VERSION = JSON.parse(
 
 const USAGE = [
 	"Usage: validate-config <config.json> [--strict] [--json]",
-	"       validate-config --init <dir> [--json]",
+	"       validate-config --init <dir> [--start <n>] [--json]",
 	"",
 	"  --strict   Treat advice as failure.",
 	"  --json     Emit machine readable JSON.",
 	"  --init     Scan a directory for #[contracterror] enums and write",
 	"             codepact.config.json in the current directory.",
+	"  --start <n> First low bound for --init (default: 100, minimum: 100).",
 	"  -v, --version  Print the version.",
 	"  -h, --help Show this message.",
 ].join("\n")
@@ -57,9 +58,9 @@ function collectRustFiles(root) {
 	return found.sort()
 }
 
-function starterRanges(names) {
+function starterRanges(names, start = 100) {
 	const ranges = {}
-	let low = 100
+	let low = start
 	for (const name of names) {
 		ranges[name] = [low, low + 99]
 		low += 110
@@ -67,7 +68,7 @@ function starterRanges(names) {
 	return ranges
 }
 
-function init(directory, json) {
+function init(directory, json, start = 100) {
 	let files
 	try {
 		files = collectRustFiles(directory)
@@ -97,7 +98,7 @@ function init(directory, json) {
 		return fail('Refusing to overwrite "' + target + '". Move it first.')
 	}
 
-	const config = { ranges: starterRanges(names) }
+	const config = { ranges: starterRanges(names, start) }
 	fs.writeFileSync(target, JSON.stringify(config, null, 2) + "\n")
 
 	if (json) {
@@ -131,12 +132,33 @@ function main(argv) {
 	const strict = args.includes("--strict")
 	const json = args.includes("--json")
 	const initIndex = args.indexOf("--init")
-	const known = new Set(["--strict", "--json", "--init"])
+	const startIndex = args.indexOf("--start")
+	const known = new Set(["--strict", "--json", "--init", "--start"])
 
-	for (const argument of args) {
+	for (let i = 0; i < args.length; i++) {
+		const argument = args[i]
+		if (startIndex !== -1 && i === startIndex + 1) continue
 		if (argument.startsWith("-") && !known.has(argument)) {
 			return fail("Unknown option: " + argument + "\n" + USAGE)
 		}
+	}
+
+	let start = 100
+	const consumedIndices = new Set()
+	if (startIndex !== -1) {
+		if (initIndex === -1) {
+			return fail("--start can only be used with --init.\n" + USAGE)
+		}
+		const rawStart = args[startIndex + 1]
+		if (rawStart === undefined || !/^-?\d+$/.test(rawStart)) {
+			return fail("--start requires an integer >= 100.\n" + USAGE)
+		}
+		start = Number(rawStart)
+		if (!Number.isSafeInteger(start) || start < 100) {
+			return fail("--start must be an integer >= 100.\n" + USAGE)
+		}
+		consumedIndices.add(startIndex)
+		consumedIndices.add(startIndex + 1)
 	}
 
 	if (initIndex !== -1) {
@@ -144,11 +166,17 @@ function main(argv) {
 		if (!directory || directory.startsWith("-")) {
 			return fail("--init requires a directory.\n" + USAGE)
 		}
-		const positional = args.filter((entry, index) => index !== initIndex && index !== initIndex + 1 && !entry.startsWith("-"))
+		const positional = args.filter(
+			(entry, index) =>
+				index !== initIndex &&
+				index !== initIndex + 1 &&
+				!consumedIndices.has(index) &&
+				!entry.startsWith("-"),
+		)
 		if (positional.length > 0) {
 			return fail("--init does not accept a config path.\n" + USAGE)
 		}
-		return init(directory, json)
+		return init(directory, json, start)
 	}
 
 	const positional = args.filter((entry) => !entry.startsWith("-"))

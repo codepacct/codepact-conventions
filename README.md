@@ -52,14 +52,15 @@ If you already have `#[contracterror]` enums, the validator can produce a first
 allocation for you:
 
 ```bash
-node bin/validate-config.js --init contracts/
+node bin/validate-config.js --init contracts/ [--start <n>]
 ```
 
 This scans `.rs` files under the directory, finds bare and qualified
 `#[contracterror]` attributes, and writes `codepact.config.json` in the current
-directory. Blocks are 100 codes wide with a 10 code gap, starting at 100. The
-command refuses to overwrite an existing config. Review the result before
-committing it: only a human knows which contract should own which block.
+directory. Blocks are 100 codes wide with a 10 code gap, starting at 100 by
+default. Pass `--start <n>` (with `n >= 100`) to set a different first low
+bound. The command refuses to overwrite an existing config. Review the result
+before committing it: only a human knows which contract should own which block.
 
 ## Validate the allocation itself
 
