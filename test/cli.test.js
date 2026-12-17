@@ -231,3 +231,26 @@ test("--json output validates against schema/validate-output.schema.json and det
     );
   });
 });
+
+test("an unknown top-level key is an error in text and JSON output", () => {
+	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-unknown-key-"))
+	try {
+		const file = join(dir, "config.json")
+		writeFileSync(file, JSON.stringify({ ranges: { TokenError: [100, 199] }, range: {} }))
+
+		const text = runCli([file])
+		assert.equal(text.status, 1, text.stderr)
+		assert.match(text.stdout, /Unknown top-level key "range"/)
+
+		const json = runCli([file, "--json"])
+		assert.equal(json.status, 1, json.stderr)
+		const report = JSON.parse(json.stdout)
+		assert.deepEqual(report.summary, { errors: 1, advice: 0 })
+		assert.equal(report.findings.length, 1)
+		assert.equal(report.findings[0].rule, "unknown-key")
+		assert.equal(report.findings[0].severity, "error")
+		assert.match(report.findings[0].message, /"range"/)
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
+})
