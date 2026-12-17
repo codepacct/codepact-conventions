@@ -157,6 +157,36 @@ test("error findings exit 1, and malformed JSON or missing files exit 2", () => 
 	}
 })
 
+test("valid JSON that is not an object exits 1 and reports malformed", () => {
+	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-shape-"))
+	try {
+		const cases = [
+			{ name: "array.json",  content: "[]" },
+			{ name: "string.json", content: '"hello"' },
+			{ name: "null.json",   content: "null" },
+		]
+
+		for (const { name, content } of cases) {
+			const file = join(dir, name)
+			writeFileSync(file, content)
+
+			const result = runCli([file])
+			assert.equal(result.status, 1, `${name}: expected exit 1, got ${result.status}\nstdout: ${result.stdout}\nstderr: ${result.stderr}`)
+			assert.match(result.stdout, /malformed/, `${name}: expected "malformed" in output`)
+			assert.match(result.stdout, /The configuration must be a JSON object\./, `${name}: expected message in output`)
+
+			const jsonResult = runCli([file, "--json"])
+			assert.equal(jsonResult.status, 1, `${name} --json: expected exit 1`)
+			const report = JSON.parse(jsonResult.stdout)
+			assert.equal(report.findings[0].rule, "malformed", `${name}: expected rule "malformed"`)
+			assert.equal(report.findings[0].severity, "error", `${name}: expected severity "error"`)
+			assert.equal(report.findings[0].message, "The configuration must be a JSON object.", `${name}: expected message`)
+		}
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
+})
+
 function assertMatchesSchema(value, schema, path = "$") {
   if (schema.enum) {
     assert.ok(schema.enum.includes(value), `${path}: expected one of ${JSON.stringify(schema.enum)}, got ${JSON.stringify(value)}`);
