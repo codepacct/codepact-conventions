@@ -120,6 +120,34 @@ test("--init writes a starter config and refuses to overwrite it", () => {
 	}
 })
 
+test("--init ignores attributes in doc comments and string literals", () => {
+	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-init-ignore-"))
+	const previous = process.cwd()
+	try {
+		const contracts = join(dir, "contracts")
+		mkdirSync(contracts)
+		writeFileSync(
+			join(contracts, "sample.rs"),
+			[
+				"/// Example: #[contracterror] pub enum DocCommentError { A = 1 }",
+				"/* #[contracterror] pub enum BlockCommentError { B = 2 } */",
+				'const EXAMPLE: &str = "#[contracterror] pub enum StringError { C = 3 }";',
+				"#[contracterror]",
+				"pub enum RealError { D = 100 }",
+			].join("\n"),
+		)
+		process.chdir(dir)
+		const result = runCli(["--init", contracts, "--json"])
+		assert.equal(result.status, 0, result.stderr)
+		const report = JSON.parse(result.stdout)
+		assert.deepEqual(report.enums, ["RealError"])
+		assert.deepEqual(Object.keys(report.ranges), ["RealError"])
+	} finally {
+		process.chdir(previous)
+		rmSync(dir, { recursive: true, force: true })
+	}
+})
+
 test("--init reports a directory with no error enums", () => {
 	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-empty-"))
 	const previous = process.cwd()
