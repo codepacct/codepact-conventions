@@ -28,6 +28,8 @@ const USAGE = [
 	"  --init     Scan a directory for #[contracterror] enums and write",
 	"             codepact.config.json in the current directory.",
 	"  --start <n> First low bound for --init (default: 100, minimum: 100).",
+	"  --force    Replace existing allocations when initializing.",
+	"  --dry-run  Show the proposed allocations without writing.",
 	"  -v, --version  Print the version.",
 	"  -h, --help Show this message.",
 ].join("\n")
@@ -68,7 +70,7 @@ function starterRanges(names, start = 100) {
 	return ranges
 }
 
-function init(directory, json, start = 100) {
+function init(directory, json, start = 100, force = false, dryRun = false) {
 	let files
 	try {
 		files = collectRustFiles(directory)
@@ -96,20 +98,41 @@ function init(directory, json, start = 100) {
 	names.sort()
 
 	const target = path.resolve("codepact.config.json")
-	if (fs.existsSync(target)) {
-		return fail('Refusing to overwrite "' + target + '". Move it first.')
+	let config = { ranges: {} }
+	if (fs.existsSync(target) && !force) {
+		try {
+			config = JSON.parse(fs.readFileSync(target, "utf8"))
+		} catch (error) {
+			return fail('Could not read existing config "' + target + '": ' + error.message)
+		}
+		const errors = validateConfig(config).filter((finding) => finding.severity === "error")
+		if (errors.length) return fail("Existing config is invalid: " + errors.map((entry) => entry.message).join(" "))
+		config.ranges = config.ranges || {}
+	}
+	const kept = names.filter((name) => Object.hasOwn(config.ranges, name))
+	const added = names.filter((name) => !Object.hasOwn(config.ranges, name))
+	let low = start
+	for (const block of Object.values(config.ranges)) low = Math.max(low, block[1] + 1)
+	for (const name of added) {
+		if (low + 99 > 4294967295) return fail("Not enough u32 codes remain to allocate " + name + ".")
+		Object.defineProperty(config.ranges, name, { value: [low, low + 99], enumerable: true, writable: true, configurable: true })
+		low += 100
+	}
+	if (!dryRun) {
+		try {
+			fs.writeFileSync(target, JSON.stringify(config, null, 2) + "\n")
+		} catch (error) {
+			return fail('Could not write "' + target + '": ' + error.message)
+		}
 	}
 
-	const config = { ranges: starterRanges(names, start) }
-	fs.writeFileSync(target, JSON.stringify(config, null, 2) + "\n")
-
 	if (json) {
-		process.stdout.write(JSON.stringify({ written: target, enums: names, ranges: config.ranges }, null, 2) + "\n")
+		process.stdout.write(JSON.stringify({ written: dryRun ? null : target, dryRun, enums: names, added, kept, ranges: config.ranges }, null, 2) + "\n")
 	} else {
-		process.stdout.write("Wrote " + target + " with " + names.length + " block(s).\n")
+		process.stdout.write((dryRun ? "Would write " : "Wrote ") + target + " with " + names.length + " scanned block(s).\n")
 		for (const name of names) {
 			const block = config.ranges[name]
-			process.stdout.write("  " + name + " " + block[0] + "-" + block[1] + "\n")
+			process.stdout.write("  " + (kept.includes(name) ? "kept " : "added ") + name + " " + block[0] + "-" + block[1] + "\n")
 		}
 	}
 	return 0
@@ -135,7 +158,9 @@ function main(argv) {
 	const json = args.includes("--json")
 	const initIndex = args.indexOf("--init")
 	const startIndex = args.indexOf("--start")
-	const known = new Set(["--strict", "--json", "--init", "--start"])
+	const force = args.includes("--force")
+	const dryRun = args.includes("--dry-run")
+	const known = new Set(["--strict", "--json", "--init", "--start", "--force", "--dry-run"])
 
 	for (let i = 0; i < args.length; i++) {
 		const argument = args[i]
@@ -179,8 +204,10 @@ function main(argv) {
 		if (positional.length > 0) {
 			return fail("--init does not accept a config path.\n" + USAGE)
 		}
-		return init(directory, json, start)
+		return init(directory, json, start, force, dryRun)
 	}
+
+	if (force || dryRun) return fail("--force and --dry-run can only be used with --init.\n" + USAGE)
 
 	const positional = args.filter((entry) => !entry.startsWith("-"))
 	if (positional.length === 0) {
