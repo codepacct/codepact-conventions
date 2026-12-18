@@ -208,7 +208,7 @@ test("--init --start sets the first low bound and rejects values below 100", () 
 		const report = JSON.parse(custom.stdout)
 		assert.deepEqual(report.enums, ["RouterError", "TokenError"])
 		assert.deepEqual(report.ranges.RouterError, [1000, 1099])
-		assert.deepEqual(report.ranges.TokenError, [1110, 1209])
+		assert.deepEqual(report.ranges.TokenError, [1100, 1199])
 	} finally {
 		process.chdir(previous)
 		rmSync(dir, { recursive: true, force: true })
