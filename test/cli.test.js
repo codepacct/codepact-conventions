@@ -459,3 +459,20 @@ test("--init dry-run creates no file and handles prototype-like enum names", () 
 		assert.deepEqual(JSON.parse(readFileSync(join(dir, "codepact.config.json"), "utf8")).ranges.__proto__, [1000, 1099])
 	} finally { rmSync(dir, { recursive: true, force: true }) }
 })
+
+test("--init --force --dry-run previews regeneration without replacing an existing file", () => {
+	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-force-preview-"))
+	try {
+		writeFileSync(join(dir, "e.rs"), "#[contracterror]\nenum Fresh { A = 1 }\n")
+		const file = join(dir, "codepact.config.json")
+		const original = JSON.stringify({ ranges: { Fresh: [900, 999] } })
+		writeFileSync(file, original)
+		const result = runCli(["--init", dir, "--force", "--dry-run", "--json"], { cwd: dir })
+		assert.equal(result.status, 0, result.stderr)
+		const report = JSON.parse(result.stdout)
+		assert.deepEqual(report.ranges.Fresh, [100, 199])
+		assert.deepEqual(report.added, ["Fresh"])
+		assert.deepEqual(report.kept, [])
+		assert.equal(readFileSync(file, "utf8"), original)
+	} finally { rmSync(dir, { recursive: true, force: true }) }
+})
