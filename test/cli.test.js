@@ -20,6 +20,35 @@ test("--help prints usage and exits 0", () => {
 	}
 })
 
+test("--explain prints a rule explanation from the spec", () => {
+	const result = runCli(["--explain", "gapless-allocation"])
+	assert.equal(result.status, 0, result.stderr)
+	assert.match(result.stdout, /Title: Blocks SHOULD be allocated with gaps/)
+	assert.match(result.stdout, /Spec section: 5/)
+	assert.match(result.stdout, /Why it matters: A contract that outgrows an adjacent block/)
+	assert.match(result.stdout, /Fix: Allocate aligned 100-code blocks/)
+})
+
+test("--explain accepts the documented range-overlap rule id", () => {
+	const result = runCli(["--explain", "range-overlap"])
+	assert.equal(result.status, 0, result.stderr)
+	assert.match(result.stdout, /Rule: range-overlap/)
+	assert.match(result.stdout, /Title: Blocks MUST NOT overlap/)
+	assert.match(result.stdout, /Spec section: 4/)
+	assert.match(result.stdout, /Why it matters: Overlapping blocks make a code's owning contract ambiguous/)
+	assert.match(result.stdout, /Fix: Move one contract's block to a distinct, non-overlapping range/)
+})
+
+test("--explain unknown rule ids exit 2 and list valid ids", () => {
+	const result = runCli(["--explain", "not-a-rule"])
+	assert.equal(result.status, 2)
+	assert.match(result.stderr, /Unknown rule id: not-a-rule/)
+	assert.match(
+		result.stderr,
+		/Valid rule ids: gapless-allocation, implicit-discriminant, range-overlap, reserved-range/,
+	)
+})
+
 test("missing arguments, unknown flags, and extra positional args exit 2 with usage", () => {
 	const missing = runCli([])
 	assert.equal(missing.status, 2)
@@ -360,7 +389,7 @@ test("--json output validates against schema/validate-output.schema.json and det
     assertMatchesSchema(
       {
         ...sampleOutput,
-        findings: [{ severity: "warning", rule: "block-overlap", spec: "4", message: "drift" }],
+        findings: [{ severity: "warning", rule: "range-overlap", spec: "4", message: "drift" }],
       },
       outputSchema
     );

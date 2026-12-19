@@ -51,7 +51,7 @@ test("overlapping example satisfies schema shape but fails allocation validator"
 
 	const result = runValidator([file])
 	assert.equal(result.status, 1, result.stderr)
-	assert.match(result.stdout, /error: block-overlap \[SPEC rule 4\]/)
+	assert.match(result.stdout, /error: range-overlap \[SPEC rule 4\]/)
 })
 
 test("adjacent and spaced gap example satisfies schema and surfaces gapless advice under --strict", () => {
@@ -75,6 +75,6 @@ test("invalid example fails schema ignore enum and triggers multi-rule validator
 	const result = runValidator([file])
 	assert.equal(result.status, 1, result.stderr)
 	assert.match(result.stdout, /reserved-range/)
-	assert.match(result.stdout, /block-overlap/)
+	assert.match(result.stdout, /range-overlap/)
 	assert.match(result.stdout, /gapless-allocation/)
 })

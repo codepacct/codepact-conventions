@@ -25,6 +25,7 @@ const ERROR_SEVERITY_RULES = new Set([
 	"duplicate-discriminant",
 	"code-collision",
 	"range-violation",
+	"range-overlap",
 ])
 
 function finding(severity, rule, spec, message) {
@@ -84,7 +85,7 @@ function validateConfig(config) {
 			findings.push(
 				finding(
 					"error",
-					"block-overlap",
+					"range-overlap",
 					"4",
 					a.name +
 						" owns " +

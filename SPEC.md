@@ -30,7 +30,10 @@ The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC
 
 ## Rules
 
-### 1. Every variant MUST have an explicit discriminant
+### 1. Every variant MUST have an explicit discriminant — `implicit-discriminant`
+
+**Why it matters:** An implicit discriminant can silently renumber deployed errors when a variant is inserted.
+**Fix:** Assign an explicit numeric discriminant to every variant.
 
 ```rust
 pub enum TokenError {
@@ -47,7 +50,10 @@ numbering now misreads your errors.
 This is the single most consequential rule in this document. A variant without
 an explicit code is a breaking change waiting for an unrelated pull request.
 
-### 2. Codes 0-99 are reserved
+### 2. Codes 0-99 are reserved — `reserved-range`
+
+**Why it matters:** Low numbers can collide with host, SDK, and scaffolding error conventions.
+**Fix:** Start every contract error block at code 100 or higher.
 
 A workspace MUST NOT allocate contract error codes below 100. Low numbers
 collide with host and SDK conventions and with the reflexive habit of returning
@@ -72,12 +78,18 @@ one. Two disjoint blocks for one contract defeats the property that makes this
 convention useful: that a reader can infer the origin of a code from its
 magnitude alone.
 
-### 4. Blocks MUST NOT overlap
+### 4. Blocks MUST NOT overlap — `range-overlap`
+
+**Why it matters:** Overlapping blocks make a code's owning contract ambiguous.
+**Fix:** Move one contract's block to a distinct, non-overlapping range.
 
 Overlapping blocks make the other rules unenforceable. This is the one rule with
 no exceptions and no configuration to disable it.
 
-### 5. Blocks SHOULD be allocated with gaps
+### 5. Blocks SHOULD be allocated with gaps — `gapless-allocation`
+
+**Why it matters:** A contract that outgrows an adjacent block can force published codes to be renumbered.
+**Fix:** Allocate aligned 100-code blocks with at least one unused block between related groups.
 
 Blocks SHOULD be 100 codes wide, aligned to 100, and allocated in order with at
 least one empty block between groups of related contracts.

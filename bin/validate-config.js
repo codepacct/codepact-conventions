@@ -5,6 +5,7 @@
  *
  *   node bin/validate-config.js path/to/codepact.config.json [--strict] [--json]
  *   node bin/validate-config.js --init contracts/ [--start <n>] [--json]
+ *   node bin/validate-config.js --explain <rule>
  *
  * Exit codes: 0 clean, 1 findings, 2 could not run.
  */
@@ -22,6 +23,7 @@ const VERSION = JSON.parse(
 const USAGE = [
 	"Usage: validate-config <config.json> [--strict] [--json]",
 	"       validate-config --init <dir> [--start <n>] [--json]",
+	"       validate-config --explain <rule>",
 	"",
 	"  --strict   Treat advice as failure.",
 	"  --json     Emit machine readable JSON.",
@@ -30,6 +32,7 @@ const USAGE = [
 	"  --start <n> First low bound for --init (default: 100, minimum: 100).",
 	"  --force    Replace existing allocations when initializing.",
 	"  --dry-run  Show the proposed allocations without writing.",
+	"  --explain  Explain a rule id from SPEC.md.",
 	"  -v, --version  Print the version.",
 	"  -h, --help Show this message.",
 ].join("\n")
@@ -37,6 +40,69 @@ const USAGE = [
 function fail(message) {
 	process.stderr.write(message + "\n")
 	return 2
+}
+
+function getRuleExplanations() {
+	const spec = fs.readFileSync(path.join(__dirname, "..", "SPEC.md"), "utf8")
+	const explanations = new Map()
+	const sections = spec.split(/^### /m).slice(1)
+
+	for (const section of sections) {
+		const newline = section.indexOf("\n")
+		const heading = newline === -1 ? section : section.slice(0, newline)
+		const match = heading.match(/^(\d+)\. (.+?) — `([^`]+)`$/)
+		if (!match) continue
+
+		const body = newline === -1 ? "" : section.slice(newline + 1)
+		const why = body.match(/^\*\*Why it matters:\*\* (.+)$/m)
+		const fix = body.match(/^\*\*Fix:\*\* (.+)$/m)
+		if (!why || !fix) {
+			throw new Error('Rule explanation in SPEC.md is missing "Why it matters" or "Fix": ' + heading)
+		}
+
+		explanations.set(match[3], {
+			title: match[2],
+			section: match[1],
+			why: why[1],
+			fix: fix[1],
+		})
+	}
+
+	return explanations
+}
+
+function explain(ruleId) {
+	let explanations
+	try {
+		explanations = getRuleExplanations()
+	} catch (error) {
+		return fail("Could not read rule explanations: " + error.message)
+	}
+
+	const explanation = explanations.get(ruleId)
+	if (!explanation) {
+		return fail(
+			"Unknown rule id: " +
+				ruleId +
+				"\nValid rule ids: " +
+				Array.from(explanations.keys()).sort().join(", "),
+		)
+	}
+
+	process.stdout.write(
+		"Rule: " +
+			ruleId +
+			"\nTitle: " +
+			explanation.title +
+			"\nSpec section: " +
+			explanation.section +
+			"\nWhy it matters: " +
+			explanation.why +
+			"\nFix: " +
+			explanation.fix +
+			"\n",
+	)
+	return 0
 }
 
 function collectRustFiles(root) {
@@ -160,7 +226,8 @@ function main(argv) {
 	const startIndex = args.indexOf("--start")
 	const force = args.includes("--force")
 	const dryRun = args.includes("--dry-run")
-	const known = new Set(["--strict", "--json", "--init", "--start", "--force", "--dry-run"])
+	const explainIndex = args.indexOf("--explain")
+	const known = new Set(["--strict", "--json", "--init", "--start", "--force", "--dry-run", "--explain"])
 
 	for (let i = 0; i < args.length; i++) {
 		const argument = args[i]
@@ -186,6 +253,13 @@ function main(argv) {
 		}
 		consumedIndices.add(startIndex)
 		consumedIndices.add(startIndex + 1)
+	}
+
+	if (explainIndex !== -1) {
+		if (args.length !== 2 || explainIndex !== 0 || !args[1] || args[1].startsWith("-")) {
+			return fail("--explain requires exactly one rule id.\n" + USAGE)
+		}
+		return explain(args[1])
 	}
 
 	if (initIndex !== -1) {

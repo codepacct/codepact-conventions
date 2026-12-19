@@ -91,7 +91,7 @@ are checked here.
 ```text
 error: reserved-range [SPEC rule 2]
   ScaffoldError begins at 1, inside the reserved 0-99 block.
-error: block-overlap [SPEC rule 4]
+error: range-overlap [SPEC rule 4]
   RouterError owns 200-320 and FactoryError owns 300-399.
 advice: gapless-allocation [SPEC rule 5]
   PairError ends at 449 and StakingError begins at 450 with no gap.

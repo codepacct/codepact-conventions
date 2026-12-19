@@ -41,7 +41,7 @@
           "rule": {
             "type": "string",
             "enum": [
-              "block-overlap",
+              "range-overlap",
               "duplicate-ignore",
               "gapless-allocation",
               "inverted-block",
