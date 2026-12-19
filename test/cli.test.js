@@ -476,3 +476,48 @@ test("--init --force --dry-run previews regeneration without replacing an existi
 		assert.equal(readFileSync(file, "utf8"), original)
 	} finally { rmSync(dir, { recursive: true, force: true }) }
 })
+
+test("--init --output writes to a nested path, validates parent dir, and protects existing targets", () => {
+	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-output-"))
+	try {
+		const contracts = join(dir, "contracts")
+		const nestedDir = join(dir, "config", "ci")
+		mkdirSync(contracts)
+		mkdirSync(nestedDir, { recursive: true })
+		writeFileSync(
+			join(contracts, "token.rs"),
+			"#[contracterror]\npub enum TokenError { NotInit = 100 }\n",
+		)
+
+		const nestedTarget = join(nestedDir, "custom.config.json")
+		const created = runCli(["--init", contracts, "--output", nestedTarget, "--json"], { cwd: dir })
+		assert.equal(created.status, 0, created.stderr)
+		const report = JSON.parse(created.stdout)
+		assert.equal(report.written, nestedTarget)
+		assert.deepEqual(report.ranges, { TokenError: [100, 199] })
+		assert.equal(existsSync(nestedTarget), true)
+		assert.equal(existsSync(join(dir, "codepact.config.json")), false)
+
+		const missingParent = join(dir, "does-not-exist", "codepact.config.json")
+		const missingRes = runCli(["--init", contracts, "--output", missingParent], { cwd: dir })
+		assert.equal(missingRes.status, 2)
+		assert.match(missingRes.stderr, /Output directory does not exist/)
+		assert.equal(existsSync(missingParent), false)
+
+		const broken = "{"
+		writeFileSync(nestedTarget, broken)
+		const refused = runCli(["--init", contracts, "--output", nestedTarget], { cwd: dir })
+		assert.equal(refused.status, 2)
+		assert.equal(readFileSync(nestedTarget, "utf8"), broken)
+
+		const missingArg = runCli(["--init", contracts, "--output"], { cwd: dir })
+		assert.equal(missingArg.status, 2)
+		assert.match(missingArg.stderr, /--output requires a file path/)
+
+		const withoutInit = runCli(["examples/valid.codepact.config.json", "--output", nestedTarget])
+		assert.equal(withoutInit.status, 2)
+		assert.match(withoutInit.stderr, /--output can only be used with --init/)
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
+})
