@@ -11,6 +11,26 @@ function runCli(args, options = {}) {
 	return spawnSync(process.execPath, [cli, ...args], { encoding: "utf8", ...options })
 }
 
+test("--init sorts ranges while preserving existing allocations", () => {
+	const dir = mkdtempSync(join(tmpdir(), "codepact-init-order-"))
+	try {
+		writeFileSync(join(dir, "first.rs"), "#[contracterror]\npub enum Zeta { A = 1 }\n#[contracterror]\npub enum Alpha { B = 2 }\n")
+		writeFileSync(join(dir, "codepact.config.json"), JSON.stringify({ ranges: { Zeta: [100, 199] } }))
+		const first = runCli(["--init", dir, "--json"], { cwd: dir })
+		assert.equal(first.status, 0, first.stderr)
+		const saved = readFileSync(join(dir, "codepact.config.json"), "utf8")
+		const ranges = JSON.parse(saved).ranges
+		assert.deepEqual(Object.keys(ranges), ["Alpha", "Zeta"])
+		assert.deepEqual(ranges.Zeta, [100, 199])
+		assert.deepEqual(ranges.Alpha, [200, 299])
+		const second = runCli(["--init", dir, "--json"], { cwd: dir })
+		assert.equal(second.status, 0, second.stderr)
+		assert.equal(readFileSync(join(dir, "codepact.config.json"), "utf8"), saved)
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
+})
+
 test("--help prints usage and exits 0", () => {
 	for (const flag of ["--help", "-h"]) {
 		const result = runCli([flag])
