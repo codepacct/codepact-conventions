@@ -16,6 +16,7 @@ test("--help prints usage and exits 0", () => {
 		const result = runCli([flag])
 		assert.equal(result.status, 0, result.stderr)
 		assert.match(result.stdout, /Usage: validate-config/)
+		assert.match(result.stdout, /validate-config --explain <rule>/)
 		assert.equal(result.stderr, "")
 	}
 })

@@ -5,6 +5,7 @@
  *
  *   node bin/validate-config.js path/to/codepact.config.json [--strict] [--json]
  *   node bin/validate-config.js --init contracts/ [--start <n>] [--output <file>] [--json]
+ *   node bin/validate-config.js --explain <rule>
  *
  * Exit codes: 0 clean, 1 findings, 2 could not run.
  */
@@ -22,6 +23,7 @@ const VERSION = JSON.parse(
 const USAGE = [
 	"Usage: validate-config <config.json> [--strict] [--json]",
 	"       validate-config --init <dir> [--start <n>] [--output <file>] [--json]",
+	"       validate-config --explain <rule>",
 	"",
 	"  --strict   Treat advice as failure.",
 	"  --json     Emit machine readable JSON.",
@@ -230,7 +232,17 @@ function main(argv) {
 	const outputIndex = args.indexOf("--output")
 	const force = args.includes("--force")
 	const dryRun = args.includes("--dry-run")
-	const known = new Set(["--strict", "--json", "--init", "--start", "--output", "--force", "--dry-run"])
+	const explainIndex = args.indexOf("--explain")
+	const known = new Set([
+		"--strict",
+		"--json",
+		"--init",
+		"--start",
+		"--output",
+		"--force",
+		"--dry-run",
+		"--explain",
+	])
 
 	for (let i = 0; i < args.length; i++) {
 		const argument = args[i]
@@ -258,6 +270,13 @@ function main(argv) {
 		}
 		consumedIndices.add(startIndex)
 		consumedIndices.add(startIndex + 1)
+	}
+
+	if (explainIndex !== -1) {
+		if (args.length !== 2 || explainIndex !== 0 || !args[1] || args[1].startsWith("-")) {
+			return fail("--explain requires exactly one rule id.\n" + USAGE)
+		}
+		return explain(args[1])
 	}
 
 	if (outputIndex !== -1) {
