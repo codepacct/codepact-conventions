@@ -4,7 +4,7 @@
  * Validate a codepact.config.json against SPEC.md, or generate a starter file.
  *
  *   node bin/validate-config.js path/to/codepact.config.json [--strict] [--json]
- *   node bin/validate-config.js --init contracts/ [--start <n>] [--json]
+ *   node bin/validate-config.js --init contracts/ [--start <n>] [--output <file>] [--json]
  *
  * Exit codes: 0 clean, 1 findings, 2 could not run.
  */
@@ -21,13 +21,16 @@ const VERSION = JSON.parse(
 
 const USAGE = [
 	"Usage: validate-config <config.json> [--strict] [--json]",
-	"       validate-config --init <dir> [--start <n>] [--json]",
+	"       validate-config --init <dir> [--start <n>] [--output <file>] [--json]",
 	"",
 	"  --strict   Treat advice as failure.",
 	"  --json     Emit machine readable JSON.",
 	"  --init     Scan a directory for #[contracterror] enums and write",
 	"             codepact.config.json in the current directory.",
-	"  --start <n> First low bound for --init (default: 100, multiple of 100 >= 100).",
+	"  --start <n> First low bound for --init (default: 100, minimum: 100).",
+	"  --output <file> Target path for --init (default: codepact.config.json).",
+	"  --force    Replace existing allocations when initializing.",
+	"  --dry-run  Show the proposed allocations without writing.",
 	"  -v, --version  Print the version.",
 	"  -h, --help Show this message.",
 ].join("\n")
@@ -68,7 +71,7 @@ function starterRanges(names, start = 100) {
 	return ranges
 }
 
-function init(directory, json, start = 100) {
+function init(directory, json, start = 100, force = false, dryRun = false, output = "codepact.config.json") {
 	let files
 	try {
 		files = collectRustFiles(directory)
@@ -95,21 +98,46 @@ function init(directory, json, start = 100) {
 
 	names.sort()
 
-	const target = path.resolve("codepact.config.json")
-	if (fs.existsSync(target)) {
-		return fail('Refusing to overwrite "' + target + '". Move it first.')
+	const target = path.resolve(output)
+	const parentDir = path.dirname(target)
+	if (!fs.existsSync(parentDir) || !fs.statSync(parentDir).isDirectory()) {
+		return fail('Output directory does not exist: "' + parentDir + '".')
+	}
+	let config = { ranges: {} }
+	if (fs.existsSync(target) && !force) {
+		try {
+			config = JSON.parse(fs.readFileSync(target, "utf8"))
+		} catch (error) {
+			return fail('Could not read existing config "' + target + '": ' + error.message)
+		}
+		const errors = validateConfig(config).filter((finding) => finding.severity === "error")
+		if (errors.length) return fail("Existing config is invalid: " + errors.map((entry) => entry.message).join(" "))
+		config.ranges = config.ranges || {}
+	}
+	const kept = names.filter((name) => Object.hasOwn(config.ranges, name))
+	const added = names.filter((name) => !Object.hasOwn(config.ranges, name))
+	let low = start
+	for (const block of Object.values(config.ranges)) low = Math.max(low, block[1] + 1)
+	for (const name of added) {
+		if (low + 99 > 4294967295) return fail("Not enough u32 codes remain to allocate " + name + ".")
+		Object.defineProperty(config.ranges, name, { value: [low, low + 99], enumerable: true, writable: true, configurable: true })
+		low += 100
+	}
+	if (!dryRun) {
+		try {
+			fs.writeFileSync(target, JSON.stringify(config, null, 2) + "\n")
+		} catch (error) {
+			return fail('Could not write "' + target + '": ' + error.message)
+		}
 	}
 
-	const config = { ranges: starterRanges(names, start) }
-	fs.writeFileSync(target, JSON.stringify(config, null, 2) + "\n")
-
 	if (json) {
-		process.stdout.write(JSON.stringify({ written: target, enums: names, ranges: config.ranges }, null, 2) + "\n")
+		process.stdout.write(JSON.stringify({ written: dryRun ? null : target, dryRun, enums: names, added, kept, ranges: config.ranges }, null, 2) + "\n")
 	} else {
-		process.stdout.write("Wrote " + target + " with " + names.length + " block(s).\n")
+		process.stdout.write((dryRun ? "Would write " : "Wrote ") + target + " with " + names.length + " scanned block(s).\n")
 		for (const name of names) {
 			const block = config.ranges[name]
-			process.stdout.write("  " + name + " " + block[0] + "-" + block[1] + "\n")
+			process.stdout.write("  " + (kept.includes(name) ? "kept " : "added ") + name + " " + block[0] + "-" + block[1] + "\n")
 		}
 	}
 	return 0
@@ -135,17 +163,22 @@ function main(argv) {
 	const json = args.includes("--json")
 	const initIndex = args.indexOf("--init")
 	const startIndex = args.indexOf("--start")
-	const known = new Set(["--strict", "--json", "--init", "--start"])
+	const outputIndex = args.indexOf("--output")
+	const force = args.includes("--force")
+	const dryRun = args.includes("--dry-run")
+	const known = new Set(["--strict", "--json", "--init", "--start", "--output", "--force", "--dry-run"])
 
 	for (let i = 0; i < args.length; i++) {
 		const argument = args[i]
 		if (startIndex !== -1 && i === startIndex + 1) continue
+		if (outputIndex !== -1 && i === outputIndex + 1) continue
 		if (argument.startsWith("-") && !known.has(argument)) {
 			return fail("Unknown option: " + argument + "\n" + USAGE)
 		}
 	}
 
 	let start = 100
+	let output = "codepact.config.json"
 	const consumedIndices = new Set()
 	if (startIndex !== -1) {
 		if (initIndex === -1) {
@@ -161,6 +194,19 @@ function main(argv) {
 		}
 		consumedIndices.add(startIndex)
 		consumedIndices.add(startIndex + 1)
+	}
+
+	if (outputIndex !== -1) {
+		if (initIndex === -1) {
+			return fail("--output can only be used with --init.\n" + USAGE)
+		}
+		const rawOutput = args[outputIndex + 1]
+		if (!rawOutput || rawOutput.startsWith("-")) {
+			return fail("--output requires a file path.\n" + USAGE)
+		}
+		output = rawOutput
+		consumedIndices.add(outputIndex)
+		consumedIndices.add(outputIndex + 1)
 	}
 
 	if (initIndex !== -1) {
@@ -179,8 +225,10 @@ function main(argv) {
 		if (positional.length > 0) {
 			return fail("--init does not accept a config path.\n" + USAGE)
 		}
-		return init(directory, json, start)
+		return init(directory, json, start, force, dryRun, output)
 	}
+
+	if (force || dryRun) return fail("--force and --dry-run can only be used with --init.\n" + USAGE)
 
 	const positional = args.filter((entry) => !entry.startsWith("-"))
 	if (positional.length === 0) {

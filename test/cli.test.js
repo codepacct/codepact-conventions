@@ -141,7 +141,7 @@ test("--init aligns every starter block to a multiple of 100", () => {
 	}
 })
 
-test("--init writes a starter config and refuses to overwrite it", () => {
+test("--init writes a starter config and keeps existing allocations", () => {
 	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-init-"))
 	const previous = process.cwd()
 	try {
@@ -168,8 +168,8 @@ test("--init writes a starter config and refuses to overwrite it", () => {
 		assert.deepEqual(Object.keys(config.ranges), ["RouterError", "TokenError"])
 
 		const second = runCli(["--init", contracts])
-		assert.equal(second.status, 2)
-		assert.match(second.stderr, /Refusing to overwrite/)
+		assert.equal(second.status, 0, second.stderr)
+		assert.match(second.stdout, /kept RouterError/)
 	} finally {
 		process.chdir(previous)
 		rmSync(dir, { recursive: true, force: true })
@@ -208,7 +208,7 @@ test("--init --start sets the first low bound and rejects values below 100 or no
 		const report = JSON.parse(custom.stdout)
 		assert.deepEqual(report.enums, ["RouterError", "TokenError"])
 		assert.deepEqual(report.ranges.RouterError, [1000, 1099])
-		assert.deepEqual(report.ranges.TokenError, [1200, 1299])
+		assert.deepEqual(report.ranges.TokenError, [1100, 1199])
 	} finally {
 		process.chdir(previous)
 		rmSync(dir, { recursive: true, force: true })
@@ -402,3 +402,122 @@ test("--init sorts generated ranges by enum name regardless of source order", ()
     rmSync(work, { recursive: true, force: true });
   }
 });
+
+test("--init preserves existing blocks and config, adds after the highest block and previews safely", () => {
+	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-preserve-"))
+	try {
+		writeFileSync(join(dir, "e.rs"), "#[contracterror]\nenum Kept { A = 1 }\n#[contracterror]\nenum Added { A = 2 }\n")
+		const file = join(dir, "codepact.config.json")
+		const original = JSON.stringify({ $schema: "schema.json", ignore: ["implicit-discriminant"], ranges: { Kept: [300, 399], NotScanned: [900, 999] } })
+		writeFileSync(file, original)
+		const preview = runCli(["--init", dir, "--dry-run", "--json"], { cwd: dir })
+		assert.equal(preview.status, 0, preview.stderr)
+		const plan = JSON.parse(preview.stdout)
+		assert.deepEqual(plan.kept, ["Kept"])
+		assert.deepEqual(plan.added, ["Added"])
+		assert.deepEqual(plan.ranges, { Kept: [300, 399], NotScanned: [900, 999], Added: [1000, 1099] })
+		assert.equal(readFileSync(file, "utf8"), original)
+		const result = runCli(["--init", dir], { cwd: dir })
+		assert.equal(result.status, 0, result.stderr)
+		assert.match(result.stdout, /added Added/)
+		assert.match(result.stdout, /kept Kept/)
+		const saved = JSON.parse(readFileSync(file, "utf8"))
+		assert.equal(saved.$schema, "schema.json")
+		assert.deepEqual(saved.ignore, ["implicit-discriminant"])
+		assert.deepEqual(saved.ranges, plan.ranges)
+		const force = runCli(["--init", dir, "--force", "--json"], { cwd: dir })
+		assert.equal(force.status, 0, force.stderr)
+		assert.deepEqual(JSON.parse(force.stdout).ranges, { Added: [100, 199], Kept: [200, 299] })
+	} finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+test("--init rejects broken existing files and overflow without overwriting", () => {
+	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-protect-"))
+	try {
+		writeFileSync(join(dir, "e.rs"), "#[contracterror]\nenum Added { A = 1 }\n")
+		const file = join(dir, "codepact.config.json")
+		for (const content of ["{", JSON.stringify({ ranges: { Bad: [200, 100] } }), JSON.stringify({ ranges: { Full: [4294967200, 4294967295] } })]) {
+			writeFileSync(file, content)
+			const result = runCli(["--init", dir], { cwd: dir })
+			assert.equal(result.status, 2)
+			assert.equal(readFileSync(file, "utf8"), content)
+		}
+	} finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+test("--init dry-run creates no file and handles prototype-like enum names", () => {
+	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-preview-"))
+	try {
+		writeFileSync(join(dir, "e.rs"), "#[contracterror]\nenum __proto__ { A = 1 }\n")
+		const args = ["--init", dir, "--start", "1000", "--json"]
+		const preview = runCli([...args, "--dry-run"], { cwd: dir })
+		assert.equal(preview.status, 0, preview.stderr)
+		assert.deepEqual(JSON.parse(preview.stdout).ranges.__proto__, [1000, 1099])
+		assert.equal(existsSync(join(dir, "codepact.config.json")), false)
+		const run = runCli(args, { cwd: dir })
+		assert.equal(run.status, 0, run.stderr)
+		assert.deepEqual(JSON.parse(readFileSync(join(dir, "codepact.config.json"), "utf8")).ranges.__proto__, [1000, 1099])
+	} finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+test("--init --force --dry-run previews regeneration without replacing an existing file", () => {
+	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-force-preview-"))
+	try {
+		writeFileSync(join(dir, "e.rs"), "#[contracterror]\nenum Fresh { A = 1 }\n")
+		const file = join(dir, "codepact.config.json")
+		const original = JSON.stringify({ ranges: { Fresh: [900, 999] } })
+		writeFileSync(file, original)
+		const result = runCli(["--init", dir, "--force", "--dry-run", "--json"], { cwd: dir })
+		assert.equal(result.status, 0, result.stderr)
+		const report = JSON.parse(result.stdout)
+		assert.deepEqual(report.ranges.Fresh, [100, 199])
+		assert.deepEqual(report.added, ["Fresh"])
+		assert.deepEqual(report.kept, [])
+		assert.equal(readFileSync(file, "utf8"), original)
+	} finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+test("--init --output writes to a nested path, validates parent dir, and protects existing targets", () => {
+	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-output-"))
+	try {
+		const contracts = join(dir, "contracts")
+		const nestedDir = join(dir, "config", "ci")
+		mkdirSync(contracts)
+		mkdirSync(nestedDir, { recursive: true })
+		writeFileSync(
+			join(contracts, "token.rs"),
+			"#[contracterror]\npub enum TokenError { NotInit = 100 }\n",
+		)
+
+		const nestedTarget = join(nestedDir, "custom.config.json")
+		const created = runCli(["--init", contracts, "--output", nestedTarget, "--json"], { cwd: dir })
+		assert.equal(created.status, 0, created.stderr)
+		const report = JSON.parse(created.stdout)
+		assert.equal(report.written, nestedTarget)
+		assert.deepEqual(report.ranges, { TokenError: [100, 199] })
+		assert.equal(existsSync(nestedTarget), true)
+		assert.equal(existsSync(join(dir, "codepact.config.json")), false)
+
+		const missingParent = join(dir, "does-not-exist", "codepact.config.json")
+		const missingRes = runCli(["--init", contracts, "--output", missingParent], { cwd: dir })
+		assert.equal(missingRes.status, 2)
+		assert.match(missingRes.stderr, /Output directory does not exist/)
+		assert.equal(existsSync(missingParent), false)
+
+		const broken = "{"
+		writeFileSync(nestedTarget, broken)
+		const refused = runCli(["--init", contracts, "--output", nestedTarget], { cwd: dir })
+		assert.equal(refused.status, 2)
+		assert.equal(readFileSync(nestedTarget, "utf8"), broken)
+
+		const missingArg = runCli(["--init", contracts, "--output"], { cwd: dir })
+		assert.equal(missingArg.status, 2)
+		assert.match(missingArg.stderr, /--output requires a file path/)
+
+		const withoutInit = runCli(["examples/valid.codepact.config.json", "--output", nestedTarget])
+		assert.equal(withoutInit.status, 2)
+		assert.match(withoutInit.stderr, /--output can only be used with --init/)
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
+})
