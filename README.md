@@ -44,7 +44,7 @@ Add one line to your config and your editor will validate it:
   "$schema": "https://raw.githubusercontent.com/codepacct/codepact-conventions/main/schema/codepact.config.schema.json",
   "ranges": {
     "TokenError": [100, 199],
-    "RouterError": [200, 299]
+    "RouterError": [300, 399]
   }
 }
 ```
@@ -60,10 +60,12 @@ node bin/validate-config.js --init contracts/ [--start <n>]
 
 This scans `.rs` files under the directory, finds bare and qualified
 `#[contracterror]` attributes, and writes `codepact.config.json` in the current
-directory. Blocks are 100 codes wide with a 10 code gap, starting at 100 by
-default. Pass `--start <n>` (with `n >= 100`) to set a different first low
-bound. The command refuses to overwrite an existing config. Review the result
-before committing it: only a human knows which contract should own which block.
+directory. Blocks are 100 codes wide, aligned to multiples of 100, with a
+100-code gap between blocks, starting at 100 by default (for example,
+`[100, 199]`, `[300, 399]`). Pass `--start <n>` (a multiple of 100 with
+`n >= 100`) to set a different first low bound. The command refuses to
+overwrite an existing config. Review the result before committing it: only a
+human knows which contract should own which block.
 
 ## Validate the allocation itself
 

@@ -27,7 +27,7 @@ const USAGE = [
 	"  --json     Emit machine readable JSON.",
 	"  --init     Scan a directory for #[contracterror] enums and write",
 	"             codepact.config.json in the current directory.",
-	"  --start <n> First low bound for --init (default: 100, minimum: 100).",
+	"  --start <n> First low bound for --init (default: 100, multiple of 100 >= 100).",
 	"  -v, --version  Print the version.",
 	"  -h, --help Show this message.",
 ].join("\n")
@@ -63,7 +63,7 @@ function starterRanges(names, start = 100) {
 	let low = start
 	for (const name of names) {
 		ranges[name] = [low, low + 99]
-		low += 100
+		low += 200
 	}
 	return ranges
 }
@@ -153,11 +153,11 @@ function main(argv) {
 		}
 		const rawStart = args[startIndex + 1]
 		if (rawStart === undefined || !/^-?\d+$/.test(rawStart)) {
-			return fail("--start requires an integer >= 100.\n" + USAGE)
+			return fail("--start requires a multiple of 100 >= 100.\n" + USAGE)
 		}
 		start = Number(rawStart)
-		if (!Number.isSafeInteger(start) || start < 100) {
-			return fail("--start must be an integer >= 100.\n" + USAGE)
+		if (!Number.isSafeInteger(start) || start < 100 || start % 100 !== 0) {
+			return fail("--start must be a multiple of 100 >= 100.\n" + USAGE)
 		}
 		consumedIndices.add(startIndex)
 		consumedIndices.add(startIndex + 1)

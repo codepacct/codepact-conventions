@@ -131,8 +131,8 @@ test("--init aligns every starter block to a multiple of 100", () => {
 
 		for (let i = 1; i < ranges.length; i++) {
 			assert.ok(
-				ranges[i][0] > ranges[i - 1][1],
-				`Blocks overlap: ${ranges[i - 1]} and ${ranges[i]}`,
+				ranges[i][0] - ranges[i - 1][1] - 1 >= 100,
+				`Expected at least 100 unused codes between ${ranges[i - 1]} and ${ranges[i]}`,
 			)
 		}
 	} finally {
@@ -161,7 +161,7 @@ test("--init writes a starter config and refuses to overwrite it", () => {
 		const report = JSON.parse(first.stdout)
 		assert.deepEqual(report.enums, ["RouterError", "TokenError"])
 		assert.deepEqual(report.ranges.RouterError, [100, 199])
-		assert.deepEqual(report.ranges.TokenError, [200, 299])
+		assert.deepEqual(report.ranges.TokenError, [300, 399])
 		assert.ok(existsSync(join(dir, "codepact.config.json")))
 
 		const config = JSON.parse(readFileSync(join(dir, "codepact.config.json"), "utf8"))
@@ -176,7 +176,7 @@ test("--init writes a starter config and refuses to overwrite it", () => {
 	}
 })
 
-test("--init --start sets the first low bound and rejects values below 100", () => {
+test("--init --start sets the first low bound and rejects values below 100 or non-multiples of 100", () => {
 	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-start-"))
 	const previous = process.cwd()
 	try {
@@ -188,27 +188,27 @@ test("--init --start sets the first low bound and rejects values below 100", () 
 		)
 		writeFileSync(
 			join(contracts, "router.rs"),
-			"#[contracterror]\npub enum RouterError { Bad = 1110 }\n",
+			"#[contracterror]\npub enum RouterError { Bad = 1200 }\n",
 		)
 		process.chdir(dir)
 
-		for (const badStart of ["99", "0", "-10", "abc"]) {
+		for (const badStart of ["99", "0", "-10", "150", "1001", "abc"]) {
 			const invalid = runCli(["--init", contracts, "--start", badStart])
 			assert.equal(invalid.status, 2)
-			assert.match(invalid.stderr, /--start (must be|requires) an integer >= 100/)
+			assert.match(invalid.stderr, /--start (must be|requires) a multiple of 100 >= 100/)
 			assert.ok(!existsSync(join(dir, "codepact.config.json")))
 		}
 
 		const missingValue = runCli(["--init", contracts, "--start"])
 		assert.equal(missingValue.status, 2)
-		assert.match(missingValue.stderr, /--start requires an integer >= 100/)
+		assert.match(missingValue.stderr, /--start requires a multiple of 100 >= 100/)
 
 		const custom = runCli(["--init", contracts, "--start", "1000", "--json"])
 		assert.equal(custom.status, 0, custom.stderr)
 		const report = JSON.parse(custom.stdout)
 		assert.deepEqual(report.enums, ["RouterError", "TokenError"])
 		assert.deepEqual(report.ranges.RouterError, [1000, 1099])
-		assert.deepEqual(report.ranges.TokenError, [1110, 1209])
+		assert.deepEqual(report.ranges.TokenError, [1200, 1299])
 	} finally {
 		process.chdir(previous)
 		rmSync(dir, { recursive: true, force: true })
