@@ -36,8 +36,8 @@ test("--explain accepts the documented range-overlap rule id", () => {
 	assert.match(result.stdout, /Rule: range-overlap/)
 	assert.match(result.stdout, /Title: Blocks MUST NOT overlap/)
 	assert.match(result.stdout, /Spec section: 4/)
-	assert.match(result.stdout, /Why it matters: Overlapping blocks make a code's owning contract ambiguous/)
-	assert.match(result.stdout, /Fix: Move one contract's block to a distinct, non-overlapping range/)
+	assert.match(result.stdout, /Why it matters: Overlapping blocks make a code's owning enum ambiguous/)
+	assert.match(result.stdout, /Fix: Move one enum's block to a distinct, non-overlapping range/)
 })
 
 test("--explain unknown rule ids exit 2 and list valid ids", () => {
