@@ -40,6 +40,14 @@ function fail(message) {
 	return 2
 }
 
+function readConfigJson(filePath) {
+	const raw = fs.readFileSync(filePath, "utf8")
+	if (raw.charCodeAt(0) === 0xfeff) {
+		throw new Error("UTF-8 BOM (U+FEFF) is not allowed; save the file without a byte order mark.")
+	}
+	return JSON.parse(raw)
+}
+
 function collectRustFiles(root) {
 	const found = []
 	const stack = [root]
@@ -106,7 +114,7 @@ function init(directory, json, start = 100, force = false, dryRun = false, outpu
 	let config = { ranges: {} }
 	if (fs.existsSync(target) && !force) {
 		try {
-			config = JSON.parse(fs.readFileSync(target, "utf8"))
+			config = readConfigJson(target)
 		} catch (error) {
 			return fail('Could not read existing config "' + target + '": ' + error.message)
 		}
@@ -241,7 +249,7 @@ function main(argv) {
 	const target = positional[0]
 	let parsed
 	try {
-		parsed = JSON.parse(fs.readFileSync(target, "utf8"))
+		parsed = readConfigJson(target)
 	} catch (error) {
 		return fail('Could not read "' + target + '": ' + error.message)
 	}

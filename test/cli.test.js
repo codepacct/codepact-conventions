@@ -521,3 +521,27 @@ test("--init --output writes to a nested path, validates parent dir, and protect
 		rmSync(dir, { recursive: true, force: true })
 	}
 })
+
+test("rejects config files prefixed with a UTF-8 BOM with exit code 2", () => {
+	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-bom-"))
+	try {
+		const bomFile = join(dir, "bom.codepact.config.json")
+		writeFileSync(bomFile, "\uFEFF" + JSON.stringify({ ranges: { TokenError: [100, 199] } }))
+
+		const res = runCli([bomFile])
+		assert.equal(res.status, 2)
+		assert.match(res.stderr, /BOM/)
+
+		const contracts = join(dir, "contracts")
+		mkdirSync(contracts)
+		writeFileSync(
+			join(contracts, "token.rs"),
+			"#[contracterror]\npub enum TokenError { NotInit = 100 }\n",
+		)
+		const initRes = runCli(["--init", contracts, "--output", bomFile], { cwd: dir })
+		assert.equal(initRes.status, 2)
+		assert.match(initRes.stderr, /BOM/)
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
+})

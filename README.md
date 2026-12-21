@@ -78,8 +78,8 @@ node bin/validate-config.js --help
 
 Pass exactly one config file path, optionally with `--strict` (treat advisory
 notes as failures), `--json` (machine readable output), or `-h` / `--help`.
-Unknown flags, missing paths, extra positional arguments, unreadable files, and
-malformed JSON exit with code `2`.
+Unknown flags, missing paths, extra positional arguments, unreadable files,
+UTF-8 BOM-prefixed files, and malformed JSON exit with code `2`.
 
 See [`examples/README.md`](examples/README.md) for documented configurations covering valid spaced allocations, overlapping blocks, and adjacent blocks with no growth gap, and run `npm test` to exercise every example offline against both the local JSON Schema and the validator.
 
