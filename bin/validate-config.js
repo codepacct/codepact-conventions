@@ -4,7 +4,7 @@
  * Validate a codepact.config.json against SPEC.md, or generate a starter file.
  *
  *   node bin/validate-config.js path/to/codepact.config.json [--strict] [--json]
- *   node bin/validate-config.js --init contracts/ [--start <n>] [--output <file>] [--json]
+ *   node bin/validate-config.js --init contracts/ [--start <n>] [--output <file>] [--force] [--dry-run] [--json]
  *   node bin/validate-config.js --explain <rule>
  *
  * Exit codes: 0 clean, 1 findings, 2 could not run.
@@ -22,7 +22,7 @@ const VERSION = JSON.parse(
 
 const USAGE = [
 	"Usage: validate-config <config.json> [--strict] [--json]",
-	"       validate-config --init <dir> [--start <n>] [--output <file>] [--json]",
+	"       validate-config --init <dir> [--start <n>] [--output <file>] [--force] [--dry-run] [--json]",
 	"       validate-config --explain <rule>",
 	"",
 	"  --strict   Treat advice as failure.",

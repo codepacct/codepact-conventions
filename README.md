@@ -55,7 +55,7 @@ If you already have `#[contracterror]` enums, the validator can produce a first
 allocation for you:
 
 ```bash
-node bin/validate-config.js --init contracts/ [--start <n>] [--output <file>] [--force] [--dry-run]
+node bin/validate-config.js --init contracts/ [--start <n>] [--output <file>] [--force] [--dry-run] [--json]
 ```
 
 This scans `.rs` files under the directory, finds bare and qualified
@@ -65,9 +65,10 @@ already exist). Blocks are 100 codes wide, starting at 100 by default. Pass
 `--start <n>` (with `n >= 100`) to set a different minimum start. Existing
 allocations and other configuration are preserved, including ranges for enums
 not found in the scan; new blocks follow the highest existing range. The output
-reports added and kept enums. Use `--dry-run` to preview without writing, or
-`--force` to regenerate from scratch. Blocks are adjacent by default; review
-them and leave growth gaps where needed before committing.
+reports added and kept enums. Use `--dry-run` to preview the generated config in
+text form without writing (can be combined with `--json`), or `--force` to
+regenerate from scratch. Blocks are adjacent by default; review them and leave
+growth gaps where needed before committing.
 
 ## Validate the allocation itself
 
