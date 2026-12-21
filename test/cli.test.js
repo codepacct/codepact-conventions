@@ -551,3 +551,40 @@ test("--init --output writes to a nested path, validates parent dir, and protect
 		rmSync(dir, { recursive: true, force: true })
 	}
 })
+
+test("--init ignores enums in comments and strings while keeping real enums", () => {
+	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-init-comments-"))
+	try {
+		const contracts = join(dir, "contracts")
+		mkdirSync(contracts)
+		writeFileSync(
+			join(contracts, "lib.rs"),
+			[
+				"/// Example usage:",
+				"/// #[contracterror]",
+				"/// pub enum DocFake { A = 1 }",
+				"/*",
+				" * #[contracterror]",
+				" * pub enum BlockFake { B = 2 }",
+				" */",
+				'const EXAMPLE: &str = "#[contracterror] pub enum StringFake { C = 3 }";',
+				'const RAW_EXAMPLE: &str = r#"#[contracterror] pub enum RawFake { D = 4 }"#;',
+				"#[contracterror]",
+				"pub enum RealError {",
+				"    NotFound = 100,",
+				"}",
+			].join("\n"),
+		)
+
+		const result = runCli(["--init", contracts, "--json"], { cwd: dir })
+		assert.equal(result.status, 0, result.stderr)
+		const report = JSON.parse(result.stdout)
+		assert.deepEqual(report.added, ["RealError"])
+		assert.deepEqual(report.ranges, { RealError: [100, 199] })
+
+		const config = JSON.parse(readFileSync(join(dir, "codepact.config.json"), "utf8"))
+		assert.deepEqual(config.ranges, { RealError: [100, 199] })
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
+})

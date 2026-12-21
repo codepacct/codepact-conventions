@@ -17,7 +17,13 @@ test("ignores commented and quoted attributes", () => {
 	const source = [
 		"// #[contracterror]",
 		"// enum Commented { A = 1 }",
-		"const TEXT: &str = \"#[contracterror] enum Quoted { A = 1 }\";",
+		"/// #[contracterror]",
+		"/// pub enum DocCommented { A = 1 }",
+		"/** #[contracterror] pub enum BlockDocCommented { A = 1 } */",
+		"/* outer /* #[contracterror] enum NestedCommented { A = 1 } */ still comment #[contracterror] enum OuterCommented { B = 2 } */",
+		"const TEXT: &str = \"escaped \\\" #[contracterror] enum Quoted { A = 1 }\";",
+		"const RAW: &str = r#\"#[contracterror] enum RawQuoted { A = 1 }\"#;",
+		"const BYTE_RAW: &[u8] = br##\"#[contracterror] enum ByteRawQuoted { A = 1 }\"##;",
 		"#[contracterror]",
 		"enum Real { A = 100 }",
 	].join("\n")
