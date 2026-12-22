@@ -120,9 +120,9 @@ function findErrorEnums(source) {
 	let attribute
 	while ((attribute = ATTRIBUTE.exec(clean)) !== null) {
 		const rest = clean.slice(ATTRIBUTE.lastIndex)
-		const match = /\benum\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(rest)
+		const match = /^\s*(?:#\s*\[(?:[^\[\]]|\[[^\]]*\])*\]\s*)*(?:pub(?:\s*\([^)]*\))?\s+)?enum\s+((?:r#)?(?:\p{XID_Start}|_)\p{XID_Continue}*)/u.exec(rest)
 		if (!match) continue
-		const name = match[1]
+		const name = match[1].replace(/^r#/, "")
 		if (seen.has(name)) continue
 		seen.add(name)
 		names.push(name)

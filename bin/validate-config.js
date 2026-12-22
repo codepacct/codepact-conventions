@@ -21,11 +21,12 @@ const VERSION = JSON.parse(
 ).version
 
 const USAGE = [
-	"Usage: validate-config <config.json> [--strict] [--json]",
+	"Usage: validate-config <config.json> [--strict] [--json] [--check <dir>]",
 	"       validate-config --init <dir> [--start <n>] [--output <file>] [--force] [--dry-run] [--json]",
 	"       validate-config --explain <rule>",
 	"",
 	"  --strict   Treat advice as failure.",
+	"  --check <dir> Compare allocations with contracterror enums in Rust sources.",
 	"  --json     Emit machine readable JSON.",
 	"  --init     Scan a directory for #[contracterror] enums and write",
 	"             codepact.config.json in the current directory.",
@@ -113,6 +114,7 @@ function collectRustFiles(root) {
 
 	while (stack.length > 0) {
 		const current = stack.pop()
+		if (current !== root && fs.lstatSync(current).isSymbolicLink()) continue
 		const stats = fs.statSync(current)
 		if (stats.isDirectory()) {
 			for (const entry of fs.readdirSync(current)) {
@@ -233,6 +235,7 @@ function main(argv) {
 	const force = args.includes("--force")
 	const dryRun = args.includes("--dry-run")
 	const explainIndex = args.indexOf("--explain")
+	const checkIndex = args.indexOf("--check")
 	const known = new Set([
 		"--strict",
 		"--json",
@@ -242,6 +245,7 @@ function main(argv) {
 		"--force",
 		"--dry-run",
 		"--explain",
+		"--check",
 	])
 
 	for (let i = 0; i < args.length; i++) {
@@ -292,6 +296,17 @@ function main(argv) {
 		consumedIndices.add(outputIndex + 1)
 	}
 
+	if (checkIndex !== -1 && initIndex !== -1) return fail("--check cannot be combined with --init.\n" + USAGE)
+	let checkDir = null
+	if (checkIndex !== -1) {
+		if (args.lastIndexOf("--check") !== checkIndex || !args[checkIndex + 1] || args[checkIndex + 1].startsWith("-")) {
+			return fail("--check requires exactly one directory.\n" + USAGE)
+		}
+		checkDir = args[checkIndex + 1]
+		consumedIndices.add(checkIndex)
+		consumedIndices.add(checkIndex + 1)
+	}
+
 	if (initIndex !== -1) {
 		if (strict) return fail("--strict is only supported when validating a config.\n" + USAGE)
 		const directory = args[initIndex + 1]
@@ -313,7 +328,7 @@ function main(argv) {
 
 	if (force || dryRun) return fail("--force and --dry-run can only be used with --init.\n" + USAGE)
 
-	const positional = args.filter((entry) => !entry.startsWith("-"))
+	const positional = args.filter((entry, index) => !entry.startsWith("-") && !consumedIndices.has(index))
 	if (positional.length === 0) {
 		return fail("No config file given.\n" + USAGE)
 	}
@@ -330,6 +345,28 @@ function main(argv) {
 	}
 
 	const findings = validateConfig(parsed)
+	if (checkDir !== null) {
+		let names
+		try {
+			if (!fs.statSync(checkDir).isDirectory()) throw new Error("not a directory")
+			names = new Set()
+			for (const file of collectRustFiles(checkDir)) {
+				for (const name of findErrorEnums(fs.readFileSync(file, "utf8"))) names.add(name)
+			}
+		} catch (error) {
+			return fail('Could not scan "' + checkDir + '": ' + error.message)
+		}
+		const ranges = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed.ranges : null
+		if (ranges === undefined || (ranges && typeof ranges === "object" && !Array.isArray(ranges))) {
+			const allocations = new Set(Object.keys(ranges || {}))
+			for (const name of [...names].sort()) {
+				if (!allocations.has(name)) findings.push({ severity: "error", rule: "missing-allocation", spec: "-", message: name + " is defined in source but has no allocated block." })
+			}
+			for (const name of [...allocations].sort()) {
+				if (!names.has(name)) findings.push({ severity: "error", rule: "missing-enum", spec: "-", message: name + " has an allocated block but no enum was found in source." })
+			}
+		}
+	}
 	const counts = summarize(findings)
 	const failed = counts.errors > 0 || (strict && counts.advice > 0)
 

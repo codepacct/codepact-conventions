@@ -49,7 +49,9 @@
               "reserved-range",
               "suppressed-error-rule",
               "unknown-key",
-              "unknown-rule"
+              "unknown-rule",
+              "missing-allocation",
+              "missing-enum"
             ],
             "description": "Stable validator rule identifier."
           },

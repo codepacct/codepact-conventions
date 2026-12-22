@@ -73,12 +73,17 @@ growth gaps where needed before committing.
 ## Validate the allocation itself
 
 ```bash
-node bin/validate-config.js codepact.config.json [--strict] [--json]
+node bin/validate-config.js codepact.config.json [--strict] [--json] [--check <dir>]
 node bin/validate-config.js --help
 ```
 
 Pass exactly one config file path, optionally with `--strict` (treat advisory
 notes as failures), `--json` (machine readable output), or `-h` / `--help`.
+Use `--check contracts/` to also compare scanned `#[contracterror]` enum names
+with `ranges`: an enum without an allocation or an allocation without an enum
+is an error. The scan covers Rust files recursively and skips build directories.
+The config-only validation still runs.
+
 Unknown flags, missing paths, extra positional arguments, unreadable files, and
 malformed JSON exit with code `2`.
 

@@ -60,3 +60,8 @@ test("deduplicates repeated enum names", () => {
 test("returns an empty list when there is no attribute", () => {
 	assert.deepEqual(findErrorEnums("pub enum Plain { A = 1 }"), [])
 })
+
+
+test("only scans enums attached to the attribute", () => {
+	assert.deepEqual(findErrorEnums("#[contracterror]\nstruct NotAnEnum;\nenum Unrelated { A }\n#[contracterror]\n#[derive(Debug)]\npub(crate) enum Real { A }"), ["Real"])
+})

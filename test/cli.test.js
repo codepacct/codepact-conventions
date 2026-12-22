@@ -646,3 +646,26 @@ test("unknown top-level key exits 1 and reports unknown-key in text and JSON out
 		rmSync(dir, { recursive: true, force: true })
 	}
 })
+
+
+test("--check compares source enums and allocations and retains config checks", () => {
+	const dir = mkdtempSync(join(tmpdir(), "codepact-check-"))
+	try {
+		const contracts = join(dir, "contracts")
+		mkdirSync(contracts)
+		mkdirSync(join(contracts, "nested"))
+		writeFileSync(join(contracts, "nested", "errors.rs"), "#[contracterror]\npub enum TokenError { A = 100 }\n#[contracterror]\nenum ExtraError { B = 300 }\n")
+		const config = join(dir, "config.json")
+		writeFileSync(config, JSON.stringify({ ranges: { TokenError: [1, 99], GoneError: [300, 399] } }))
+		const result = runCli([config, "--check", contracts, "--json"])
+		assert.equal(result.status, 1, result.stderr)
+		const report = JSON.parse(result.stdout)
+		assert.deepEqual(report.findings.map((f) => f.rule).sort(), ["missing-allocation", "missing-enum", "reserved-range"])
+		assert.equal(report.summary.errors, 3)
+		writeFileSync(config, JSON.stringify({ ranges: { TokenError: [100, 199], ExtraError: [300, 399] } }))
+		assert.equal(runCli(["--check", contracts, config, "--strict"]).status, 0)
+		for (const args of [[config, "--check"], [config, "--check", join(dir, "missing")], [config, "--check", config], ["--init", contracts, "--check", contracts], [config, "--check", contracts, "--check", contracts]]) {
+			assert.equal(runCli(args).status, 2, args.join(" "))
+		}
+	} finally { rmSync(dir, { recursive: true, force: true }) }
+})
