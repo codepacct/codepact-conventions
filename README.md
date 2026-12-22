@@ -23,6 +23,8 @@ caught by luck.
 - **`bin/validate-config.js`**: checks the things a schema cannot express.
 - **[docs/EXAMPLES.md](docs/EXAMPLES.md)**: worked allocations for common
   workspace shapes.
+- **[docs/RULES.md](docs/RULES.md)**: reference of validator rule ids,
+  severities, SPEC mappings, and example messages.
 - **[docs/MIGRATION.md](docs/MIGRATION.md)**: step-by-step adoption for an
   existing workspace, from no config to a green CI run.
 
