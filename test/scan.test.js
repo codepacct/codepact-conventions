@@ -13,6 +13,18 @@ test("finds bare and qualified contracterror enums", () => {
 	assert.deepEqual(findErrorEnums(source), ["TokenError", "RouterError"])
 })
 
+test("finds path-qualified attributes with whitespace inside brackets once", () => {
+	const source = [
+		"#[soroban_sdk::contracterror]",
+		"pub enum VaultError { Locked = 100 }",
+		"#[ soroban_sdk :: contracterror ]",
+		"pub enum PoolError { Empty = 200 }",
+		"#[ soroban_sdk::contracterror ]",
+		"pub enum VaultError { StillLocked = 101 }",
+	].join("\n")
+	assert.deepEqual(findErrorEnums(source), ["VaultError", "PoolError"])
+})
+
 test("ignores commented and quoted attributes", () => {
 	const source = [
 		"// #[contracterror]",
