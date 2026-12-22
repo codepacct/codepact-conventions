@@ -44,6 +44,7 @@
               "range-overlap",
               "duplicate-ignore",
               "gapless-allocation",
+              "invalid-enum-name",
               "inverted-block",
               "malformed",
               "reserved-range",

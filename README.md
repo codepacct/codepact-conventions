@@ -84,6 +84,10 @@ malformed JSON exit with code `2`.
 
 See [`examples/README.md`](examples/README.md) for documented configurations covering valid spaced allocations, overlapping blocks, and adjacent blocks with no growth gap, and run `npm test` to exercise every example offline against both the local JSON Schema and the validator.
 
+Range keys must be Rust enum identifiers, such as `TokenError`. Raw identifiers
+with an `r#` prefix are rejected as config keys because the scanner and analyzer
+use unprefixed names.
+
 A JSON Schema can say a block is two integers. It cannot say that two blocks
 overlap, that a block sits in the reserved `0-99` range, or that you allocated
 `[100,149]` and `[150,199]` back to back and left the first contract nowhere to

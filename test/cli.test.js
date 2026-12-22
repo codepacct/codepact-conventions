@@ -11,6 +11,29 @@ function runCli(args, options = {}) {
 	return spawnSync(process.execPath, [cli, ...args], { encoding: "utf8", ...options })
 }
 
+test("invalid enum names produce actionable errors", () => {
+	const dir = mkdtempSync(join(tmpdir(), "codepact-names-"))
+	try {
+		const file = join(dir, "config.json")
+		for (const name of ["Token Error", "token-error", "12Error", "", "_", "enum", "r#TokenError"]) {
+			writeFileSync(file, JSON.stringify({ ranges: { [name]: [100, 199] } }))
+			const result = runCli([file, "--json"])
+			assert.equal(result.status, 1, name)
+			const finding = JSON.parse(result.stdout).findings.find((entry) => entry.rule === "invalid-enum-name")
+			assert.ok(finding, name)
+			assert.match(finding.message, /TokenError/)
+			assert.match(finding.message, /raw identifiers/)
+		}
+		for (const name of ["TokenError", "_Private", "Échec", "Error2"]) {
+			writeFileSync(file, JSON.stringify({ ranges: { [name]: [100, 199] } }))
+			const result = runCli([file, "--json"])
+			assert.equal(result.status, 0, name + ": " + result.stdout)
+		}
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
+})
+
 test("--help prints usage and exits 0", () => {
 	for (const flag of ["--help", "-h"]) {
 		const result = runCli([flag])
