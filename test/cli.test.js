@@ -621,3 +621,28 @@ test("--init --dry-run prints text preview, writes nothing, combines with --json
 		rmSync(dir, { recursive: true, force: true })
 	}
 })
+
+test("unknown top-level key exits 1 and reports unknown-key in text and JSON output", () => {
+	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-unknown-key-"))
+	try {
+		const file = join(dir, "unknown-key.json")
+		writeFileSync(file, JSON.stringify({ range: { TokenError: [100, 199] } }))
+
+		const textResult = runCli([file])
+		assert.equal(textResult.status, 1, textResult.stderr)
+		assert.match(textResult.stdout, /error: unknown-key/)
+		assert.match(textResult.stdout, /"range"/)
+
+		const jsonResult = runCli([file, "--json"])
+		assert.equal(jsonResult.status, 1, jsonResult.stderr)
+		const report = JSON.parse(jsonResult.stdout)
+		assert.equal(report.file, file)
+		assert.equal(report.summary.errors, 1)
+		assert.equal(report.findings.length, 1)
+		assert.equal(report.findings[0].severity, "error")
+		assert.equal(report.findings[0].rule, "unknown-key")
+		assert.match(report.findings[0].message, /"range"/)
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
+})

@@ -86,6 +86,8 @@ test("a misspelled top-level key is rejected rather than ignored", () => {
 	const findings = validateConfig({ range: { A: [100, 199] } })
 
 	assert.deepEqual(rules(findings), ["unknown-key"])
+	assert.equal(findings[0].severity, "error")
+	assert.match(findings[0].message, /"range"/)
 })
 
 test("$schema is allowed, so editors can validate the file", () => {
