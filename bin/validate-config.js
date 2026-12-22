@@ -189,6 +189,9 @@ function init(directory, json, start = 100, force = false, dryRun = false, outpu
 		Object.defineProperty(config.ranges, name, { value: [low, low + 99], enumerable: true, writable: true, configurable: true })
 		low += 100
 	}
+	config.ranges = Object.fromEntries(
+		Object.entries(config.ranges).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+	)
 	if (!dryRun) {
 		try {
 			fs.writeFileSync(target, JSON.stringify(config, null, 2) + "\n")
