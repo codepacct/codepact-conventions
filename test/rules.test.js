@@ -116,6 +116,19 @@ test("suppressing a warning-severity rule is unremarkable", () => {
 	assert.deepEqual(validateConfig({ ignore: ["implicit-discriminant"] }), [])
 })
 
+test("suppressing each error-severity rule reports suppressed-error-rule advice", () => {
+	for (const rule of [
+		"duplicate-discriminant",
+		"code-collision",
+		"range-violation",
+		"range-overlap",
+	]) {
+		const findings = validateConfig({ ignore: [rule] })
+		assert.deepEqual(rules(findings), ["suppressed-error-rule"], rule)
+		assert.equal(findings[0].severity, "advice", rule)
+	}
+})
+
 test("a rule listed twice is advice, not an error", () => {
 	const findings = validateConfig({
 		ignore: ["implicit-discriminant", "implicit-discriminant"],
