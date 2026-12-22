@@ -36,8 +36,8 @@ test("--explain accepts the documented range-overlap rule id", () => {
 	assert.match(result.stdout, /Rule: range-overlap/)
 	assert.match(result.stdout, /Title: Blocks MUST NOT overlap/)
 	assert.match(result.stdout, /Spec section: 4/)
-	assert.match(result.stdout, /Why it matters: Overlapping blocks make a code's owning contract ambiguous/)
-	assert.match(result.stdout, /Fix: Move one contract's block to a distinct, non-overlapping range/)
+	assert.match(result.stdout, /Why it matters: Overlapping blocks make a code's owning enum ambiguous/)
+	assert.match(result.stdout, /Fix: Move one enum's block to a distinct, non-overlapping range/)
 })
 
 test("--explain unknown rule ids exit 2 and list valid ids", () => {
@@ -581,6 +581,43 @@ test("--init --output writes to a nested path, validates parent dir, and protect
 		const withoutInit = runCli(["examples/valid.codepact.config.json", "--output", nestedTarget])
 		assert.equal(withoutInit.status, 2)
 		assert.match(withoutInit.stderr, /--output can only be used with --init/)
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
+})
+
+test("--init --dry-run prints text preview, writes nothing, combines with --json, and requires --init", () => {
+	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-dry-run-"))
+	try {
+		const contracts = join(dir, "contracts")
+		mkdirSync(contracts)
+		writeFileSync(
+			join(contracts, "token.rs"),
+			"#[contracterror]\npub enum TokenError { NotInit = 100 }\n",
+		)
+		writeFileSync(
+			join(contracts, "router.rs"),
+			"#[contracterror]\npub enum RouterError { Bad = 200 }\n",
+		)
+
+		const textPreview = runCli(["--init", contracts, "--dry-run"], { cwd: dir })
+		assert.equal(textPreview.status, 0, textPreview.stderr)
+		assert.match(textPreview.stdout, /Would write .*codepact\.config\.json with 2 scanned block\(s\)\./)
+		assert.match(textPreview.stdout, /added RouterError 100-199/)
+		assert.match(textPreview.stdout, /added TokenError 200-299/)
+		assert.equal(existsSync(join(dir, "codepact.config.json")), false)
+
+		const jsonPreview = runCli(["--init", contracts, "--dry-run", "--json"], { cwd: dir })
+		assert.equal(jsonPreview.status, 0, jsonPreview.stderr)
+		const report = JSON.parse(jsonPreview.stdout)
+		assert.equal(report.written, null)
+		assert.equal(report.dryRun, true)
+		assert.deepEqual(report.ranges, { RouterError: [100, 199], TokenError: [200, 299] })
+		assert.equal(existsSync(join(dir, "codepact.config.json")), false)
+
+		const withoutInit = runCli(["examples/valid.codepact.config.json", "--dry-run"])
+		assert.equal(withoutInit.status, 2)
+		assert.match(withoutInit.stderr, /--force and --dry-run can only be used with --init/)
 	} finally {
 		rmSync(dir, { recursive: true, force: true })
 	}

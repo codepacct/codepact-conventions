@@ -1,0 +1,9 @@
+{
+  "$schema": "https://raw.githubusercontent.com/codepacct/codepact-conventions/main/schema/codepact.config.schema.json",
+  "ranges": {
+    "TokenError": [100, 199],
+    "RouterError": [210, 309],
+    "CommonError": [900, 999]
+  },
+  "ignore": []
+}

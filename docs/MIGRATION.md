@@ -47,8 +47,11 @@ should own which block.
 
 Open `codepact.config.json` and check every block:
 
-- Each contract owns exactly one block (SPEC rule 3). A shared enum gets its
-  own block and is treated as a contract for allocation purposes.
+- Each `#[contracterror]` enum owns exactly one block (SPEC rule 3). A
+  shared enum gets one designated, non-overlapping shared block, and the
+  contracts that use it are named in the registry. Shared-block codes do
+  not identify the producing contract; origin must come from
+  transaction/call context.
 - No block starts below 100; codes `0-99` are reserved (SPEC rule 2).
 - Blocks do not overlap (SPEC rule 4), and there is a gap between neighbours
   so a contract can grow without renumbering (SPEC rule 5).

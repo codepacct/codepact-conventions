@@ -36,22 +36,42 @@ added later.
 
 ## Shared error types
 
-A shared enum used by more than one contract breaks the "one block per contract"
-assumption. Give the shared enum its own block and treat it as a contract for
-allocation purposes:
+A `#[contracterror]` enum shared by more than one contract is permitted
+(SPEC rule 3): give the shared enum one designated, non-overlapping shared
+block, allocated by enum name like every other block. A common layout:
+
+```text
+contracts/
+  shared/    defines CommonError, used by token and router
+  token/     defines TokenError, also raises CommonError
+  router/    defines RouterError, also raises CommonError
+```
 
 ```json
 {
   "ranges": {
-    "SharedError": [900, 999],
     "TokenError": [100, 199],
-    "RouterError": [210, 309]
+    "RouterError": [210, 309],
+    "CommonError": [900, 999]
   }
 }
 ```
 
-Document which contracts use the shared enum. A reader should be able to infer
-the origin of a code from its magnitude alone.
+Here `CommonError` is the shared enum, used by the token and router
+contracts; `TokenError` and `RouterError` remain contract-specific. Name
+the contracts that use the shared enum wherever the allocation is
+documented, as above.
+
+> **Warning:** shared-block codes do not identify the producing contract.
+> A `CommonError` code says what failed, not which of token or router
+> failed. Origin must come from transaction/call context, never from the
+> code itself.
+
+Reserved-range, overlap, and gap rules apply to the shared block exactly
+as to any other block. A runnable version of this layout — `shared/`,
+`token/`, and `router/` sources plus a committed config that passes schema
+and allocation validation — is in
+[`examples/shared-workspace/`](../examples/shared-workspace/).
 
 ## Migrating an existing workspace
 

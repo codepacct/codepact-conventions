@@ -2,7 +2,18 @@
 
 ## [Unreleased]
 
-No unreleased changes.
+### Changed
+
+- SPEC rule 3 now allocates one block per `#[contracterror]` enum and
+  permits a shared enum in one designated, non-overlapping shared block,
+  with the warning that shared-block codes do not identify the producing
+  contract. Examples and migration docs updated to match.
+
+### Added
+
+- `examples/shared-workspace/` fixture (`shared/`, `token/`, `router/`)
+  with a committed shared-example config, covered by tests proving
+  scanning/init discovers `CommonError` once with exactly one range.
 
 ## [0.2.0] - 2026-11-29
 

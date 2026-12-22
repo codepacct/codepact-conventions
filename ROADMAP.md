@@ -11,9 +11,9 @@
 
 ## 0.3.0: shared error types
 
-- [ ] Resolve spec rule 3 for enums shared by more than one contract
-- [ ] Document a shared-error allocation pattern with examples
-- [ ] Add a test for a workspace with two contracts using one enum
+- [x] Resolve spec rule 3 for enums shared by more than one contract
+- [x] Document a shared-error allocation pattern with examples
+- [x] Add a test for a workspace with two contracts using one enum
 
 ## 0.4.0: registry and releases
 
