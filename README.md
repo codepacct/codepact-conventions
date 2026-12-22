@@ -62,12 +62,14 @@ This scans `.rs` files under the directory, finds bare and qualified
 `#[contracterror]` attributes, and writes `codepact.config.json` in the current
 directory (or the path given to `--output <file>`, whose parent directory must
 already exist). Blocks are 100 codes wide, starting at 100 by default. Pass
-`--start <n>` (with `n >= 100`) to set a different minimum start. Existing
+`--start <n>` (with `n >= 100`) to set a different minimum start; generated
+starts are rounded up to a multiple of 100. Existing
 allocations and other configuration are preserved, including ranges for enums
 not found in the scan; new blocks follow the highest existing range. The output
 reports added and kept enums. Use `--dry-run` to preview without writing, or
-`--force` to regenerate from scratch. Blocks are adjacent by default; review
-them and leave growth gaps where needed before committing.
+`--force` to regenerate from scratch. Generated blocks are separated by at
+least one unused 100-code block, for example `100-199`, `300-399`, `500-599`.
+Review the allocations before committing.
 
 ## Validate the allocation itself
 

@@ -151,20 +151,21 @@ test("--init aligns every starter block to a multiple of 100", () => {
 			.map((name) => report.ranges[name])
 			.sort((a, b) => a[0] - b[0])
 
-		for (const [low] of ranges) {
+		for (let i = 0; i < ranges.length; i++) {
+			const [low] = ranges[i]
 			assert.equal(
 				low % 100,
 				0,
 				`Expected block start ${low} to be a multiple of 100`,
 			)
+			if (i > 0) {
+				assert.ok(
+					ranges[i][0] - ranges[i - 1][1] - 1 >= 100,
+					`Expected at least 100 unused codes between ${ranges[i - 1]} and ${ranges[i]}`,
+				)
+			}
 		}
-
-		for (let i = 1; i < ranges.length; i++) {
-			assert.ok(
-				ranges[i][0] > ranges[i - 1][1],
-				`Blocks overlap: ${ranges[i - 1]} and ${ranges[i]}`,
-			)
-		}
+		assert.deepEqual(ranges, [[100, 199], [300, 399], [500, 599]])
 	} finally {
 		process.chdir(previous)
 		rmSync(dir, { recursive: true, force: true })
@@ -224,7 +225,7 @@ test("--init writes a starter config and keeps existing allocations", () => {
 		const report = JSON.parse(first.stdout)
 		assert.deepEqual(report.enums, ["RouterError", "TokenError"])
 		assert.deepEqual(report.ranges.RouterError, [100, 199])
-		assert.deepEqual(report.ranges.TokenError, [200, 299])
+		assert.deepEqual(report.ranges.TokenError, [300, 399])
 		assert.ok(existsSync(join(dir, "codepact.config.json")))
 
 		const config = JSON.parse(readFileSync(join(dir, "codepact.config.json"), "utf8"))
@@ -266,12 +267,12 @@ test("--init --start sets the first low bound and rejects values below 100", () 
 		assert.equal(missingValue.status, 2)
 		assert.match(missingValue.stderr, /--start requires an integer >= 100/)
 
-		const custom = runCli(["--init", contracts, "--start", "1000", "--json"])
+		const custom = runCli(["--init", contracts, "--start", "1001", "--json"])
 		assert.equal(custom.status, 0, custom.stderr)
 		const report = JSON.parse(custom.stdout)
 		assert.deepEqual(report.enums, ["RouterError", "TokenError"])
-		assert.deepEqual(report.ranges.RouterError, [1000, 1099])
-		assert.deepEqual(report.ranges.TokenError, [1100, 1199])
+		assert.deepEqual(report.ranges.RouterError, [1100, 1199])
+		assert.deepEqual(report.ranges.TokenError, [1300, 1399])
 	} finally {
 		process.chdir(previous)
 		rmSync(dir, { recursive: true, force: true })
@@ -478,7 +479,7 @@ test("--init preserves existing blocks and config, adds after the highest block 
 		const plan = JSON.parse(preview.stdout)
 		assert.deepEqual(plan.kept, ["Kept"])
 		assert.deepEqual(plan.added, ["Added"])
-		assert.deepEqual(plan.ranges, { Kept: [300, 399], NotScanned: [900, 999], Added: [1000, 1099] })
+		assert.deepEqual(plan.ranges, { Kept: [300, 399], NotScanned: [900, 999], Added: [1100, 1199] })
 		assert.equal(readFileSync(file, "utf8"), original)
 		const result = runCli(["--init", dir], { cwd: dir })
 		assert.equal(result.status, 0, result.stderr)
@@ -490,7 +491,7 @@ test("--init preserves existing blocks and config, adds after the highest block 
 		assert.deepEqual(saved.ranges, plan.ranges)
 		const force = runCli(["--init", dir, "--force", "--json"], { cwd: dir })
 		assert.equal(force.status, 0, force.stderr)
-		assert.deepEqual(JSON.parse(force.stdout).ranges, { Added: [100, 199], Kept: [200, 299] })
+		assert.deepEqual(JSON.parse(force.stdout).ranges, { Added: [100, 199], Kept: [300, 399] })
 	} finally { rmSync(dir, { recursive: true, force: true }) }
 })
 

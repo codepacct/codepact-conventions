@@ -129,10 +129,15 @@ function collectRustFiles(root) {
 
 function starterRanges(names, start = 100) {
 	const ranges = {}
-	let low = start
+	let low = Math.ceil(start / 100) * 100
 	for (const name of names) {
-		ranges[name] = [low, low + 99]
-		low += 100
+		Object.defineProperty(ranges, name, {
+			value: [low, low + 99],
+			enumerable: true,
+			writable: true,
+			configurable: true,
+		})
+		low += 200
 	}
 	return ranges
 }
@@ -183,11 +188,12 @@ function init(directory, json, start = 100, force = false, dryRun = false, outpu
 	const kept = names.filter((name) => Object.hasOwn(config.ranges, name))
 	const added = names.filter((name) => !Object.hasOwn(config.ranges, name))
 	let low = start
-	for (const block of Object.values(config.ranges)) low = Math.max(low, block[1] + 1)
+	for (const block of Object.values(config.ranges)) low = Math.max(low, block[1] + 101)
+	const generatedRanges = starterRanges(added, low)
 	for (const name of added) {
-		if (low + 99 > 4294967295) return fail("Not enough u32 codes remain to allocate " + name + ".")
-		Object.defineProperty(config.ranges, name, { value: [low, low + 99], enumerable: true, writable: true, configurable: true })
-		low += 100
+		const range = generatedRanges[name]
+		if (range[1] > 4294967295) return fail("Not enough u32 codes remain to allocate " + name + ".")
+		Object.defineProperty(config.ranges, name, { value: range, enumerable: true, writable: true, configurable: true })
 	}
 	if (!dryRun) {
 		try {
