@@ -21,6 +21,8 @@ caught by luck.
 - **[schema/validate-output.schema.json](schema/validate-output.schema.json)**:
   JSON Schema for the validator's `--json` output.
 - **`bin/validate-config.js`**: checks the things a schema cannot express.
+- **[docs/RULES.md](docs/RULES.md)**: every validator rule id, with its
+  severity, SPEC rule and an example message.
 - **[docs/EXAMPLES.md](docs/EXAMPLES.md)**: worked allocations for common
   workspace shapes.
 - **[docs/MIGRATION.md](docs/MIGRATION.md)**: step-by-step adoption for an
