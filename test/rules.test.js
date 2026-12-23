@@ -114,6 +114,18 @@ test("suppressing range-overlap is noted as an error-severity rule", () => {
 	assert.equal(findings[0].severity, "advice")
 })
 
+test("every error-severity rule is noted when suppressed", () => {
+	const errorRules = ["duplicate-discriminant", "code-collision", "range-violation", "range-overlap"]
+
+	for (const rule of errorRules) {
+		const findings = validateConfig({ ignore: [rule] })
+
+		assert.deepEqual(rules(findings), ["suppressed-error-rule"], rule)
+		assert.equal(findings[0].severity, "advice", rule)
+		assert.ok(findings[0].message.includes(rule), rule)
+	}
+})
+
 test("suppressing a warning-severity rule is unremarkable", () => {
 	assert.deepEqual(validateConfig({ ignore: ["implicit-discriminant"] }), [])
 })
