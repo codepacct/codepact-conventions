@@ -125,6 +125,40 @@ test("valid config exits 0, advice exits 0 without --strict and 1 with --strict"
 	}
 })
 
+test("CRLF and LF configs produce identical findings without stray carriage returns", () => {
+	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-crlf-"))
+	try {
+		function checkConfig(name, contents) {
+			const file = join(dir, name)
+			writeFileSync(file, contents)
+
+			const json = runCli([file, "--json"])
+			assert.equal(json.status, 1, json.stderr)
+			assert.doesNotMatch(json.stderr, /\r/)
+			const { findings } = JSON.parse(json.stdout)
+			assert.equal(findings.length, 1)
+			assert.equal(findings[0].rule, "reserved-range")
+			assert.match(findings[0].message, /TokenError/)
+			assert.doesNotMatch(findings[0].message, /\r/)
+
+			const text = runCli([file])
+			assert.equal(text.status, 1, text.stderr)
+			assert.doesNotMatch(text.stderr, /\r/)
+			assert.match(text.stdout, /error: reserved-range/)
+			assert.ok(text.stdout.includes(findings[0].message), text.stdout)
+			assert.doesNotMatch(text.stdout, /\r/)
+			return findings
+		}
+
+		const config = JSON.stringify({ ranges: { TokenError: [10, 199] } }, null, 2) + "\n"
+		const lf = checkConfig("lf.json", config)
+		const crlf = checkConfig("crlf.json", config.replaceAll("\n", "\r\n"))
+		assert.deepEqual(crlf, lf)
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
+})
+
 test("--json returns findings and a summary", () => {
 	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-json-"))
 	try {
