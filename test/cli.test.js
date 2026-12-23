@@ -692,3 +692,20 @@ test("--check compares source enums and allocations and retains config checks", 
 		}
 	} finally { rmSync(dir, { recursive: true, force: true }) }
 })
+
+test("--init refuses a directory with no Rust files, names it, and writes no config", () => {
+	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-no-rust-"))
+	try {
+		const contracts = join(dir, "no-rust-dir")
+		mkdirSync(contracts)
+		writeFileSync(join(contracts, "README.md"), "# not rust\n")
+
+		const result = runCli(["--init", contracts], { cwd: dir })
+		assert.equal(result.status, 2)
+		assert.ok(result.stderr.includes(contracts), `expected directory in stderr: ${result.stderr}`)
+		assert.match(result.stderr, /No #\[contracterror\] enums found/)
+		assert.equal(existsSync(join(dir, "codepact.config.json")), false)
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
+})
