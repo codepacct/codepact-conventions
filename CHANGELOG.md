@@ -11,6 +11,8 @@
 
 ### Added
 
+- `docs/RULES.md` documents every validator rule id with its severity, SPEC
+  rule and an example message.
 - `examples/shared-workspace/` fixture (`shared/`, `token/`, `router/`)
   with a committed shared-example config, covered by tests proving
   scanning/init discovers `CommonError` once with exactly one range.
