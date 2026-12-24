@@ -78,8 +78,14 @@ Review the allocations before committing.
 
 ```bash
 node bin/validate-config.js codepact.config.json [--strict] [--json] [--check <dir>]
+node bin/validate-config.js --list-rules [--json]
+node bin/validate-config.js --explain <rule>
 node bin/validate-config.js --help
 ```
+
+Run `--list-rules` to print every finding id with its severity and SPEC rule
+number (use `--json` for machine readable output), and `--explain <rule>` to
+read why a specific rule exists.
 
 Pass exactly one config file path, optionally with `--strict` (treat advisory
 notes as failures), `--json` (machine readable output), or `-h` / `--help`.

@@ -36,6 +36,26 @@ function validEnumName(name) {
 		/^(?:\p{XID_Start}|_)(?:\p{XID_Continue})*$/u.test(name)
 }
 
+/**
+ * Every finding id the validator can emit, with its severity and the numbered
+ * SPEC.md rule it enforces ("-" when it guards the config or source match
+ * rather than a numbered spec rule). Keep in step with docs/RULES.md.
+ */
+const RULES = [
+	{ id: "malformed", severity: "error", spec: "3" },
+	{ id: "unknown-key", severity: "error", spec: "-" },
+	{ id: "invalid-enum-name", severity: "error", spec: "3" },
+	{ id: "inverted-block", severity: "error", spec: "3" },
+	{ id: "reserved-range", severity: "error", spec: "2" },
+	{ id: "range-overlap", severity: "error", spec: "4" },
+	{ id: "gapless-allocation", severity: "advice", spec: "5" },
+	{ id: "unknown-rule", severity: "error", spec: "-" },
+	{ id: "duplicate-ignore", severity: "advice", spec: "-" },
+	{ id: "suppressed-error-rule", severity: "advice", spec: "-" },
+	{ id: "missing-allocation", severity: "error", spec: "-" },
+	{ id: "missing-enum", severity: "error", spec: "-" },
+]
+
 const ERROR_SEVERITY_RULES = new Set([
 	"duplicate-discriminant",
 	"code-collision",
@@ -283,5 +303,6 @@ module.exports = {
 	validateConfig,
 	summarize,
 	KNOWN_RULES,
+	RULES,
 	RESERVED_MAX,
 }

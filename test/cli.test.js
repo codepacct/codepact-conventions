@@ -672,6 +672,62 @@ test("unknown top-level key exits 1 and reports unknown-key in text and JSON out
 })
 
 
+test("--list-rules prints every id, severity and spec rule number without a config path", () => {
+	const result = runCli(["--list-rules"])
+	assert.equal(result.status, 0, result.stderr)
+	assert.equal(result.stderr, "")
+	assert.match(result.stdout, /^RULE\s+SEVERITY\s+SPEC$/m)
+
+	const rows = result.stdout.trim().split("\n").slice(1).map((line) => {
+		const match = line.match(/^(\S+)\s+(error|advice)\s+(\S+)$/)
+		assert.ok(match, "unexpected row: " + line)
+		return { id: match[1], severity: match[2], spec: match[3] }
+	})
+	const json = runCli(["--list-rules", "--json"])
+	assert.equal(json.status, 0, json.stderr)
+	assert.deepEqual(JSON.parse(json.stdout).rules, rows)
+	for (const row of rows) {
+		assert.match(row.spec, /^(\d+|-)$/, row.id)
+	}
+
+	// Every finding the CLI can emit must appear in the listing.
+	const dir = mkdtempSync(join(tmpdir(), "codepact-rules-"))
+	try {
+		const contracts = join(dir, "contracts")
+		mkdirSync(contracts)
+		writeFileSync(join(contracts, "errors.rs"), "#[contracterror]\npub enum SourceError { A = 100 }\n")
+		const config = join(dir, "config.json")
+		const cases = [
+			[],
+			{ ranges: [] },
+			{ ranges: { "bad-name": [100, 199] } },
+			{ ranges: { TokenError: [199, 100] } },
+			{ ranges: { TokenError: [1, 99] } },
+			{ ranges: { TokenError: [100, 199], OtherError: [150, 249] } },
+			{ ranges: { TokenError: [100, 199], OtherError: [200, 299] } },
+			{ ranges: { TokenError: [100, 199] }, badKey: true },
+			{ ranges: { TokenError: [100, 199] }, ignore: 5 },
+			{ ranges: { TokenError: [100, 199] }, ignore: ["not-a-rule"] },
+			{ ranges: { TokenError: [100, 199] }, ignore: ["duplicate-discriminant", "duplicate-discriminant"] }
+		]
+		const emitted = new Set()
+		for (const value of cases) {
+			writeFileSync(config, JSON.stringify(value))
+			for (const args of [[config, "--json"], [config, "--check", contracts, "--json"]]) {
+				const run = runCli(args)
+				if (run.status !== 0) {
+					for (const finding of JSON.parse(run.stdout).findings) emitted.add(finding.rule)
+				}
+			}
+		}
+		const listed = new Set(rows.map((row) => row.id))
+		for (const id of emitted) assert.ok(listed.has(id), "missing from --list-rules: " + id)
+		assert.deepEqual([...listed].sort(), [...emitted].sort())
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
+})
+
 test("--check compares source enums and allocations and retains config checks", () => {
 	const dir = mkdtempSync(join(tmpdir(), "codepact-check-"))
 	try {

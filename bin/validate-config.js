@@ -6,6 +6,7 @@
  *   node bin/validate-config.js path/to/codepact.config.json [--strict] [--json]
  *   node bin/validate-config.js --init contracts/ [--start <n>] [--output <file>] [--force] [--dry-run] [--json]
  *   node bin/validate-config.js --explain <rule>
+ *   node bin/validate-config.js --list-rules [--json]
  *
  * Exit codes: 0 clean, 1 findings, 2 could not run.
  */
@@ -13,7 +14,7 @@
 const fs = require("node:fs")
 const path = require("node:path")
 
-const { validateConfig, summarize } = require("../src/rules.js")
+const { validateConfig, summarize, RULES } = require("../src/rules.js")
 const { findErrorEnums } = require("../src/scan.js")
 
 const VERSION = JSON.parse(
@@ -24,6 +25,7 @@ const USAGE = [
 	"Usage: validate-config <config.json> [--strict] [--json] [--check <dir>]",
 	"       validate-config --init <dir> [--start <n>] [--output <file>] [--force] [--dry-run] [--json]",
 	"       validate-config --explain <rule>",
+	"       validate-config --list-rules [--json]",
 	"",
 	"  --strict   Treat advice as failure.",
 	"  --check <dir> Compare allocations with contracterror enums in Rust sources.",
@@ -35,6 +37,7 @@ const USAGE = [
 	"  --force    Replace existing allocations when initializing.",
 	"  --dry-run  Show the proposed allocations without writing.",
 	"  --explain  Explain a rule id from SPEC.md.",
+	"  --list-rules  List every finding id, severity and SPEC rule number.",
 	"  -v, --version  Print the version.",
 	"  -h, --help Show this message.",
 ].join("\n")
@@ -104,6 +107,29 @@ function explain(ruleId) {
 			explanation.fix +
 			"\n",
 	)
+	return 0
+}
+
+function listRules(json) {
+	if (json) {
+		process.stdout.write(JSON.stringify({ rules: RULES }) + "\n")
+		return 0
+	}
+	const idWidth = Math.max(...RULES.map((rule) => rule.id.length))
+	process.stdout.write(
+		"RULE" + " ".repeat(idWidth - 4) + "  SEVERITY  SPEC\n",
+	)
+	for (const rule of RULES) {
+		process.stdout.write(
+			rule.id +
+				" ".repeat(idWidth - rule.id.length) +
+				"  " +
+				rule.severity.padEnd(8) +
+				"  " +
+				rule.spec +
+				"\n",
+		)
+	}
 	return 0
 }
 
@@ -241,6 +267,7 @@ function main(argv) {
 	const force = args.includes("--force")
 	const dryRun = args.includes("--dry-run")
 	const explainIndex = args.indexOf("--explain")
+	const listRulesIndex = args.indexOf("--list-rules")
 	const checkIndex = args.indexOf("--check")
 	const known = new Set([
 		"--strict",
@@ -251,6 +278,7 @@ function main(argv) {
 		"--force",
 		"--dry-run",
 		"--explain",
+		"--list-rules",
 		"--check",
 	])
 
@@ -287,6 +315,14 @@ function main(argv) {
 			return fail("--explain requires exactly one rule id.\n" + USAGE)
 		}
 		return explain(args[1])
+	}
+
+	if (listRulesIndex !== -1) {
+		const others = args.filter((argument) => argument !== "--list-rules" && argument !== "--json")
+		if (others.length !== 0) {
+			return fail("--list-rules takes no config path or other options.\n" + USAGE)
+		}
+		return listRules(json)
 	}
 
 	if (outputIndex !== -1) {
