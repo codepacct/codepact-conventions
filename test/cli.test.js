@@ -604,7 +604,7 @@ test("--init --dry-run prints text preview, writes nothing, combines with --json
 		assert.equal(textPreview.status, 0, textPreview.stderr)
 		assert.match(textPreview.stdout, /Would write .*codepact\.config\.json with 2 scanned block\(s\)\./)
 		assert.match(textPreview.stdout, /added RouterError 100-199/)
-		assert.match(textPreview.stdout, /added TokenError 200-299/)
+		assert.match(textPreview.stdout, /added TokenError 300-399/)
 		assert.equal(existsSync(join(dir, "codepact.config.json")), false)
 
 		const jsonPreview = runCli(["--init", contracts, "--dry-run", "--json"], { cwd: dir })
@@ -612,7 +612,7 @@ test("--init --dry-run prints text preview, writes nothing, combines with --json
 		const report = JSON.parse(jsonPreview.stdout)
 		assert.equal(report.written, null)
 		assert.equal(report.dryRun, true)
-		assert.deepEqual(report.ranges, { RouterError: [100, 199], TokenError: [200, 299] })
+		assert.deepEqual(report.ranges, { RouterError: [100, 199], TokenError: [300, 399] })
 		assert.equal(existsSync(join(dir, "codepact.config.json")), false)
 
 		const withoutInit = runCli(["examples/valid.codepact.config.json", "--dry-run"])
