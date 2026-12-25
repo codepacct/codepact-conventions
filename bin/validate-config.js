@@ -3,7 +3,7 @@
 /**
  * Validate a codepact.config.json against SPEC.md, or generate a starter file.
  *
- *   node bin/validate-config.js path/to/codepact.config.json [--strict] [--json]
+ *   node bin/validate-config.js path/to/codepact.config.json [--strict] [--json] [--quiet]
  *   node bin/validate-config.js --init contracts/ [--start <n>] [--output <file>] [--force] [--dry-run] [--json]
  *   node bin/validate-config.js --explain <rule>
  *
@@ -21,13 +21,14 @@ const VERSION = JSON.parse(
 ).version
 
 const USAGE = [
-	"Usage: validate-config <config.json> [--strict] [--json] [--check <dir>]",
+	"Usage: validate-config <config.json> [--strict] [--json] [--quiet] [--check <dir>]",
 	"       validate-config --init <dir> [--start <n>] [--output <file>] [--force] [--dry-run] [--json]",
 	"       validate-config --explain <rule>",
 	"",
 	"  --strict   Treat advice as failure.",
 	"  --check <dir> Compare allocations with contracterror enums in Rust sources.",
 	"  --json     Emit machine readable JSON.",
+	"  --quiet    Print no findings or summary; --json output is unchanged.",
 	"  --init     Scan a directory for #[contracterror] enums and write",
 	"             codepact.config.json in the current directory.",
 	"  --start <n> First low bound for --init (default: 100, minimum: 100).",
@@ -235,6 +236,7 @@ function main(argv) {
 
 	const strict = args.includes("--strict")
 	const json = args.includes("--json")
+	const quiet = args.includes("--quiet")
 	const initIndex = args.indexOf("--init")
 	const startIndex = args.indexOf("--start")
 	const outputIndex = args.indexOf("--output")
@@ -245,6 +247,7 @@ function main(argv) {
 	const known = new Set([
 		"--strict",
 		"--json",
+		"--quiet",
 		"--init",
 		"--start",
 		"--output",
@@ -315,6 +318,7 @@ function main(argv) {
 
 	if (initIndex !== -1) {
 		if (strict) return fail("--strict is only supported when validating a config.\n" + USAGE)
+		if (quiet) return fail("--quiet is only supported when validating a config.\n" + USAGE)
 		const directory = args[initIndex + 1]
 		if (!directory || directory.startsWith("-")) {
 			return fail("--init requires a directory.\n" + USAGE)
@@ -380,7 +384,7 @@ function main(argv) {
 		process.stdout.write(
 			JSON.stringify({ file: target, findings, summary: counts, strict }, null, 2) + "\n",
 		)
-	} else {
+	} else if (!quiet) {
 		for (const entry of findings) {
 			const spec = entry.spec === "-" ? "" : " [SPEC rule " + entry.spec + "]"
 			process.stdout.write(entry.severity + ": " + entry.rule + spec + "\n  " + entry.message + "\n")

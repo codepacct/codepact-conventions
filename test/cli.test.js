@@ -159,6 +159,54 @@ test("CRLF and LF configs produce identical findings without stray carriage retu
 	}
 })
 
+test("--quiet suppresses findings and the summary without changing exit codes", () => {
+	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-quiet-"))
+	try {
+		const configs = {
+			clean: { ranges: { TokenError: [100, 199], RouterError: [300, 399] } },
+			advice: { ranges: { TokenError: [100, 149], RouterError: [150, 199] } },
+			errors: { ranges: { TokenError: [100, 199], RouterError: [150, 249] } },
+		}
+		for (const [name, flags, status] of [
+			["clean", [], 0],
+			["advice", [], 0],
+			["advice", ["--strict"], 1],
+			["errors", [], 1],
+		]) {
+			const label = [name, ...flags].join(" ")
+			const file = join(dir, name + ".json")
+			writeFileSync(file, JSON.stringify(configs[name]))
+
+			const loud = runCli([file, ...flags])
+			assert.equal(loud.status, status, label)
+			assert.notEqual(loud.stdout, "", label)
+
+			const quiet = runCli([file, ...flags, "--quiet"])
+			assert.equal(quiet.status, status, label)
+			assert.equal(quiet.stdout, "", label)
+			assert.equal(quiet.stderr, "", label)
+
+			const json = runCli([file, ...flags, "--json"])
+			const quietJson = runCli([file, ...flags, "--json", "--quiet"])
+			assert.equal(quietJson.status, status, label)
+			assert.equal(quietJson.stdout, json.stdout, label)
+		}
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
+})
+
+test("--quiet still reports problems that exit 2 and is rejected with --init", () => {
+	const missing = runCli(["does-not-exist.json", "--quiet"])
+	assert.equal(missing.status, 2)
+	assert.equal(missing.stdout, "")
+	assert.match(missing.stderr, /Could not read "does-not-exist.json"/)
+
+	const init = runCli(["--init", "contracts/", "--quiet"])
+	assert.equal(init.status, 2)
+	assert.match(init.stderr, /--quiet is only supported when validating a config/)
+})
+
 test("--json returns findings and a summary", () => {
 	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-json-"))
 	try {

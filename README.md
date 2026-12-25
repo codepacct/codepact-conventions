@@ -77,12 +77,15 @@ Review the allocations before committing.
 ## Validate the allocation itself
 
 ```bash
-node bin/validate-config.js codepact.config.json [--strict] [--json] [--check <dir>]
+node bin/validate-config.js codepact.config.json [--strict] [--json] [--quiet] [--check <dir>]
 node bin/validate-config.js --help
 ```
 
 Pass exactly one config file path, optionally with `--strict` (treat advisory
 notes as failures), `--json` (machine readable output), or `-h` / `--help`.
+Use `--quiet` when only the exit code matters: it prints no findings or summary.
+Exit codes and `--json` output are unchanged, and problems that exit with code
+`2` are still reported on stderr.
 Use `--check contracts/` to also compare scanned `#[contracterror]` enum names
 with `ranges`: an enum without an allocation or an allocation without an enum
 is an error. The scan covers Rust files recursively and skips build directories.

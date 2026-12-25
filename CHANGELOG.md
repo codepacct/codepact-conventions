@@ -11,6 +11,8 @@
 
 ### Added
 
+- `--quiet` suppresses findings and the summary when validating a config. Exit
+  codes and `--json` output are unchanged.
 - `docs/RULES.md` documents every validator rule id with its severity, SPEC
   rule and an example message.
 - `examples/shared-workspace/` fixture (`shared/`, `token/`, `router/`)
