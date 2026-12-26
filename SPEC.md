@@ -22,7 +22,11 @@ structurally impossible rather than caught by luck.
 ## Terms
 
 - **Code**: the `u32` discriminant of a `#[contracterror]` enum variant.
-- **Block**: a contiguous inclusive range of codes reserved for one contract.
+- **Block**: a contiguous inclusive range of codes reserved for one
+  `#[contracterror]` enum.
+- **Contract enum**: a `#[contracterror]` enum used by one contract.
+- **Shared enum**: a `#[contracterror]` enum used by more than one contract,
+  allocated one designated shared block (rule 3).
 - **Registry**: the full set of codes a workspace defines, and their meanings.
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC
@@ -30,7 +34,10 @@ The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC
 
 ## Rules
 
-### 1. Every variant MUST have an explicit discriminant
+### 1. Every variant MUST have an explicit discriminant — `implicit-discriminant`
+
+**Why it matters:** An implicit discriminant can silently renumber deployed errors when a variant is inserted.
+**Fix:** Assign an explicit numeric discriminant to every variant.
 
 ```rust
 pub enum TokenError {
@@ -47,37 +54,69 @@ numbering now misreads your errors.
 This is the single most consequential rule in this document. A variant without
 an explicit code is a breaking change waiting for an unrelated pull request.
 
-### 2. Codes 0-99 are reserved
+### 2. Codes 0-99 are reserved — `reserved-range`
+
+**Why it matters:** Low numbers can collide with host, SDK, and scaffolding error conventions.
+**Fix:** Start every contract error block at code 100 or higher.
 
 A workspace MUST NOT allocate contract error codes below 100. Low numbers
 collide with host and SDK conventions and with the reflexive habit of returning
 `1` for "something went wrong" from example code and test scaffolding.
 
-### 3. Each contract MUST own exactly one block
+### 3. Each `#[contracterror]` enum MUST own exactly one block
 
-One contract, one contiguous block, declared in `codepact.config.json`:
+One enum, one contiguous block, declared in `codepact.config.json` by enum
+name:
 
 ```json
 {
   "ranges": {
     "TokenError": [100, 199],
-    "RouterError": [200, 299],
-    "FactoryError": [300, 399]
+    "RouterError": [210, 309],
+    "CommonError": [900, 999]
   }
 }
 ```
 
-A contract that outgrows its block MUST be given a larger block, not a second
-one. Two disjoint blocks for one contract defeats the property that makes this
-convention useful: that a reader can infer the origin of a code from its
-magnitude alone.
+An enum that outgrows its block MUST be given a larger block, not a second
+one. Two disjoint blocks for one enum make the registry harder to read and
+audit, for no benefit: codes are free, so size the one block generously.
 
-### 4. Blocks MUST NOT overlap
+#### Shared enums
+
+A `#[contracterror]` enum shared by more than one contract is permitted, in
+one designated, non-overlapping shared block — `CommonError: [900, 999]`
+above. This is the approved policy for genuinely common failures (for
+example `Unauthorized` or `Paused`) that would otherwise be duplicated, with
+different codes, in every contract enum. One shared definition keeps the
+meaning of each shared code identical everywhere it is raised.
+
+> **Warning:** shared-block codes do not identify the producing contract.
+> A code in the shared block says *what* failed, not *which* contract
+> failed. Origin MUST come from transaction/call context — the invoked
+> contract, the call stack, or event data — never from the code itself.
+> Do not build tooling, indexers, or user-facing messages that infer the
+> producing contract from a shared-block code.
+
+For contract-specific enums, the block still identifies the enum, and so
+the contract that defines it. Only the shared block gives that up, which is
+why it MUST be designated as shared in the registry, with the contracts
+that use the shared enum named (see the reference allocation below).
+Reserved-range (rule 2), overlap (rule 4), and gap (rule 5) rules apply to
+the shared block exactly as to any other block.
+
+### 4. Blocks MUST NOT overlap — `range-overlap`
+
+**Why it matters:** Overlapping blocks make a code's owning enum ambiguous.
+**Fix:** Move one enum's block to a distinct, non-overlapping range.
 
 Overlapping blocks make the other rules unenforceable. This is the one rule with
 no exceptions and no configuration to disable it.
 
-### 5. Blocks SHOULD be allocated with gaps
+### 5. Blocks SHOULD be allocated with gaps — `gapless-allocation`
+
+**Why it matters:** A contract that outgrows an adjacent block can force published codes to be renumbered.
+**Fix:** Allocate aligned 100-code blocks with at least one unused block between related groups.
 
 Blocks SHOULD be 100 codes wide, aligned to 100, and allocated in order with at
 least one empty block between groups of related contracts.
@@ -114,18 +153,18 @@ registry makes a code change visible in review as a diff.
 
 For a typical AMM-shaped workspace:
 
-| Block | Contract | Notes |
+| Block | Enum | Notes |
 | --- | --- | --- |
 | 0-99 | _reserved_ | Host, SDK, scaffolding. Never allocate. |
-| 100-199 | Token | |
-| 200-299 | Router | |
-| 300-399 | Factory | |
-| 400-499 | Pair / Pool | |
-| 500-599 | _gap_ | Room for a core contract added later. |
-| 600-699 | Governance | |
-| 700-799 | Staking / Rewards | |
-| 800-899 | _gap_ | |
-| 900-999 | Shared / library errors | Only if genuinely shared. |
+| 100-199 | `TokenError` | Token contract only. |
+| 210-309 | `RouterError` | Router contract only. |
+| 320-419 | `FactoryError` | Factory contract only. |
+| 430-529 | `PairError` | Pair / Pool contracts only. |
+| 540-649 | _gap_ | Room for a core contract added later. |
+| 650-749 | `GovernanceError` | Governance contract only. |
+| 760-859 | `StakingError` | Staking / Rewards contracts only. |
+| 860-899 | _gap_ | |
+| 900-999 | `CommonError` (shared) | Shared block, used by the Token and Router contracts in this example. Codes here do not identify the producing contract; origin comes from transaction/call context. |
 
 Nothing here is mandatory. The mandatory part is that you write *your* version
 down and let CI enforce it.
@@ -136,7 +175,7 @@ down and let CI enforce it.
 | --- | --- | --- |
 | 1. Explicit discriminants | `implicit-discriminant` | warning, error under `strict` |
 | 2. Reserved 0-99 | `validate-config` in this repo | error |
-| 3. One block per contract | `validate-config` | error |
+| 3. One block per `#[contracterror]` enum, shared block designated | `validate-config` (one range per enum name); shared designation and origin caveat by review and the committed registry | error |
 | 4. No overlap | `validate-config`, `range-overlap` | error |
 | 5. Gaps | `validate-config` | advice |
 | 6. No reuse | Not automatable. Review, and the committed registry. | n/a |

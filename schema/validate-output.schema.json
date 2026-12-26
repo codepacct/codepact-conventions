@@ -41,15 +41,18 @@
           "rule": {
             "type": "string",
             "enum": [
-              "block-overlap",
+              "range-overlap",
               "duplicate-ignore",
               "gapless-allocation",
+              "invalid-enum-name",
               "inverted-block",
               "malformed",
               "reserved-range",
               "suppressed-error-rule",
               "unknown-key",
-              "unknown-rule"
+              "unknown-rule",
+              "missing-allocation",
+              "missing-enum"
             ],
             "description": "Stable validator rule identifier."
           },

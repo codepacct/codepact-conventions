@@ -31,7 +31,7 @@ test("overlapping blocks are an error, naming both contracts", () => {
 		ranges: { RouterError: [200, 320], FactoryError: [300, 399] },
 	})
 
-	assert.deepEqual(rules(findings), ["block-overlap"])
+	assert.deepEqual(rules(findings), ["range-overlap"])
 	assert.match(findings[0].message, /RouterError/)
 	assert.match(findings[0].message, /FactoryError/)
 	assert.equal(findings[0].spec, "4")
@@ -86,6 +86,8 @@ test("a misspelled top-level key is rejected rather than ignored", () => {
 	const findings = validateConfig({ range: { A: [100, 199] } })
 
 	assert.deepEqual(rules(findings), ["unknown-key"])
+	assert.equal(findings[0].severity, "error")
+	assert.match(findings[0].message, /"range"/)
 })
 
 test("$schema is allowed, so editors can validate the file", () => {
@@ -103,6 +105,25 @@ test("suppressing an error-severity rule is allowed but noted", () => {
 
 	assert.deepEqual(rules(findings), ["suppressed-error-rule"])
 	assert.equal(findings[0].severity, "advice")
+})
+
+test("suppressing range-overlap is noted as an error-severity rule", () => {
+	const findings = validateConfig({ ignore: ["range-overlap"] })
+
+	assert.deepEqual(rules(findings), ["suppressed-error-rule"])
+	assert.equal(findings[0].severity, "advice")
+})
+
+test("every error-severity rule is noted when suppressed", () => {
+	const errorRules = ["duplicate-discriminant", "code-collision", "range-violation", "range-overlap"]
+
+	for (const rule of errorRules) {
+		const findings = validateConfig({ ignore: [rule] })
+
+		assert.deepEqual(rules(findings), ["suppressed-error-rule"], rule)
+		assert.equal(findings[0].severity, "advice", rule)
+		assert.ok(findings[0].message.includes(rule), rule)
+	}
 })
 
 test("suppressing a warning-severity rule is unremarkable", () => {
@@ -132,6 +153,6 @@ test("several independent mistakes are all reported in one pass", () => {
 	})
 
 	assert.ok(rules(findings).includes("reserved-range"))
-	assert.ok(rules(findings).includes("block-overlap"))
+	assert.ok(rules(findings).includes("range-overlap"))
 	assert.equal(summarize(findings).errors, 2)
 })

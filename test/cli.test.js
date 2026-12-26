@@ -11,13 +11,66 @@ function runCli(args, options = {}) {
 	return spawnSync(process.execPath, [cli, ...args], { encoding: "utf8", ...options })
 }
 
+test("invalid enum names produce actionable errors", () => {
+	const dir = mkdtempSync(join(tmpdir(), "codepact-names-"))
+	try {
+		const file = join(dir, "config.json")
+		for (const name of ["Token Error", "token-error", "12Error", "", "_", "enum", "r#TokenError"]) {
+			writeFileSync(file, JSON.stringify({ ranges: { [name]: [100, 199] } }))
+			const result = runCli([file, "--json"])
+			assert.equal(result.status, 1, name)
+			const finding = JSON.parse(result.stdout).findings.find((entry) => entry.rule === "invalid-enum-name")
+			assert.ok(finding, name)
+			assert.match(finding.message, /TokenError/)
+			assert.match(finding.message, /raw identifiers/)
+		}
+		for (const name of ["TokenError", "_Private", "Échec", "Error2"]) {
+			writeFileSync(file, JSON.stringify({ ranges: { [name]: [100, 199] } }))
+			const result = runCli([file, "--json"])
+			assert.equal(result.status, 0, name + ": " + result.stdout)
+		}
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
+})
+
 test("--help prints usage and exits 0", () => {
 	for (const flag of ["--help", "-h"]) {
 		const result = runCli([flag])
 		assert.equal(result.status, 0, result.stderr)
 		assert.match(result.stdout, /Usage: validate-config/)
+		assert.match(result.stdout, /validate-config --explain <rule>/)
 		assert.equal(result.stderr, "")
 	}
+})
+
+test("--explain prints a rule explanation from the spec", () => {
+	const result = runCli(["--explain", "gapless-allocation"])
+	assert.equal(result.status, 0, result.stderr)
+	assert.match(result.stdout, /Title: Blocks SHOULD be allocated with gaps/)
+	assert.match(result.stdout, /Spec section: 5/)
+	assert.match(result.stdout, /Why it matters: A contract that outgrows an adjacent block/)
+	assert.match(result.stdout, /Fix: Allocate aligned 100-code blocks/)
+})
+
+test("--explain accepts the documented range-overlap rule id", () => {
+	const result = runCli(["--explain", "range-overlap"])
+	assert.equal(result.status, 0, result.stderr)
+	assert.match(result.stdout, /Rule: range-overlap/)
+	assert.match(result.stdout, /Title: Blocks MUST NOT overlap/)
+	assert.match(result.stdout, /Spec section: 4/)
+	assert.match(result.stdout, /Why it matters: Overlapping blocks make a code's owning enum ambiguous/)
+	assert.match(result.stdout, /Fix: Move one enum's block to a distinct, non-overlapping range/)
+})
+
+test("--explain unknown rule ids exit 2 and list valid ids", () => {
+	const result = runCli(["--explain", "not-a-rule"])
+	assert.equal(result.status, 2)
+	assert.match(result.stderr, /Unknown rule id: not-a-rule/)
+	assert.match(
+		result.stderr,
+		/Valid rule ids: gapless-allocation, implicit-discriminant, range-overlap, reserved-range/,
+	)
 })
 
 test("missing arguments, unknown flags, and extra positional args exit 2 with usage", () => {
@@ -72,6 +125,88 @@ test("valid config exits 0, advice exits 0 without --strict and 1 with --strict"
 	}
 })
 
+test("CRLF and LF configs produce identical findings without stray carriage returns", () => {
+	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-crlf-"))
+	try {
+		function checkConfig(name, contents) {
+			const file = join(dir, name)
+			writeFileSync(file, contents)
+
+			const json = runCli([file, "--json"])
+			assert.equal(json.status, 1, json.stderr)
+			assert.doesNotMatch(json.stderr, /\r/)
+			const { findings } = JSON.parse(json.stdout)
+			assert.equal(findings.length, 1)
+			assert.equal(findings[0].rule, "reserved-range")
+			assert.match(findings[0].message, /TokenError/)
+			assert.doesNotMatch(findings[0].message, /\r/)
+
+			const text = runCli([file])
+			assert.equal(text.status, 1, text.stderr)
+			assert.doesNotMatch(text.stderr, /\r/)
+			assert.match(text.stdout, /error: reserved-range/)
+			assert.ok(text.stdout.includes(findings[0].message), text.stdout)
+			assert.doesNotMatch(text.stdout, /\r/)
+			return findings
+		}
+
+		const config = JSON.stringify({ ranges: { TokenError: [10, 199] } }, null, 2) + "\n"
+		const lf = checkConfig("lf.json", config)
+		const crlf = checkConfig("crlf.json", config.replaceAll("\n", "\r\n"))
+		assert.deepEqual(crlf, lf)
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
+})
+
+test("--quiet suppresses findings and the summary without changing exit codes", () => {
+	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-quiet-"))
+	try {
+		const configs = {
+			clean: { ranges: { TokenError: [100, 199], RouterError: [300, 399] } },
+			advice: { ranges: { TokenError: [100, 149], RouterError: [150, 199] } },
+			errors: { ranges: { TokenError: [100, 199], RouterError: [150, 249] } },
+		}
+		for (const [name, flags, status] of [
+			["clean", [], 0],
+			["advice", [], 0],
+			["advice", ["--strict"], 1],
+			["errors", [], 1],
+		]) {
+			const label = [name, ...flags].join(" ")
+			const file = join(dir, name + ".json")
+			writeFileSync(file, JSON.stringify(configs[name]))
+
+			const loud = runCli([file, ...flags])
+			assert.equal(loud.status, status, label)
+			assert.notEqual(loud.stdout, "", label)
+
+			const quiet = runCli([file, ...flags, "--quiet"])
+			assert.equal(quiet.status, status, label)
+			assert.equal(quiet.stdout, "", label)
+			assert.equal(quiet.stderr, "", label)
+
+			const json = runCli([file, ...flags, "--json"])
+			const quietJson = runCli([file, ...flags, "--json", "--quiet"])
+			assert.equal(quietJson.status, status, label)
+			assert.equal(quietJson.stdout, json.stdout, label)
+		}
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
+})
+
+test("--quiet still reports problems that exit 2 and is rejected with --init", () => {
+	const missing = runCli(["does-not-exist.json", "--quiet"])
+	assert.equal(missing.status, 2)
+	assert.equal(missing.stdout, "")
+	assert.match(missing.stderr, /Could not read "does-not-exist.json"/)
+
+	const init = runCli(["--init", "contracts/", "--quiet"])
+	assert.equal(init.status, 2)
+	assert.match(init.stderr, /--quiet is only supported when validating a config/)
+})
+
 test("--json returns findings and a summary", () => {
 	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-json-"))
 	try {
@@ -121,22 +256,56 @@ test("--init aligns every starter block to a multiple of 100", () => {
 			.map((name) => report.ranges[name])
 			.sort((a, b) => a[0] - b[0])
 
-		for (const [low] of ranges) {
+		for (let i = 0; i < ranges.length; i++) {
+			const [low] = ranges[i]
 			assert.equal(
 				low % 100,
 				0,
 				`Expected block start ${low} to be a multiple of 100`,
 			)
+			if (i > 0) {
+				assert.ok(
+					ranges[i][0] - ranges[i - 1][1] - 1 >= 100,
+					`Expected at least 100 unused codes between ${ranges[i - 1]} and ${ranges[i]}`,
+				)
+			}
 		}
-
-		for (let i = 1; i < ranges.length; i++) {
-			assert.ok(
-				ranges[i][0] - ranges[i - 1][1] - 1 >= 100,
-				`Expected at least 100 unused codes between ${ranges[i - 1]} and ${ranges[i]}`,
-			)
-		}
+		assert.deepEqual(ranges, [[100, 199], [300, 399], [500, 599]])
 	} finally {
 		process.chdir(previous)
+		rmSync(dir, { recursive: true, force: true })
+	}
+})
+
+test("--init ignores enum attributes in doc comments and strings", () => {
+	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-init-comments-"))
+	try {
+		const contracts = join(dir, "contracts")
+		mkdirSync(contracts)
+		writeFileSync(
+			join(contracts, "token.rs"),
+			[
+				"/// #[contracterror]",
+				"/// pub enum Documented { A = 1 }",
+				"const TEXT: &str = \"#[contracterror] enum Quoted { A = 1 }\";",
+				"#[contracterror]",
+				"pub enum TokenError { NotInit = 100 }",
+				"",
+			].join("\n"),
+		)
+
+		const result = runCli(["--init", contracts, "--json"], { cwd: dir })
+		assert.equal(result.status, 0, result.stderr)
+		const report = JSON.parse(result.stdout)
+		assert.deepEqual(report.enums, ["TokenError"])
+		assert.deepEqual(report.ranges, { TokenError: [100, 199] })
+		assert.equal(Object.hasOwn(report.ranges, "Documented"), false)
+		assert.equal(Object.hasOwn(report.ranges, "Quoted"), false)
+
+		const config = JSON.parse(readFileSync(join(dir, "codepact.config.json"), "utf8"))
+		assert.deepEqual(Object.keys(config.ranges), ["TokenError"])
+		assert.deepEqual(config.ranges.TokenError, [100, 199])
+	} finally {
 		rmSync(dir, { recursive: true, force: true })
 	}
 })
@@ -203,12 +372,12 @@ test("--init --start sets the first low bound and rejects values below 100 or no
 		assert.equal(missingValue.status, 2)
 		assert.match(missingValue.stderr, /--start requires a multiple of 100 >= 100/)
 
-		const custom = runCli(["--init", contracts, "--start", "1000", "--json"])
+		const custom = runCli(["--init", contracts, "--start", "1001", "--json"])
 		assert.equal(custom.status, 0, custom.stderr)
 		const report = JSON.parse(custom.stdout)
 		assert.deepEqual(report.enums, ["RouterError", "TokenError"])
-		assert.deepEqual(report.ranges.RouterError, [1000, 1099])
-		assert.deepEqual(report.ranges.TokenError, [1100, 1199])
+		assert.deepEqual(report.ranges.RouterError, [1100, 1199])
+		assert.deepEqual(report.ranges.TokenError, [1300, 1399])
 	} finally {
 		process.chdir(previous)
 		rmSync(dir, { recursive: true, force: true })
@@ -360,7 +529,7 @@ test("--json output validates against schema/validate-output.schema.json and det
     assertMatchesSchema(
       {
         ...sampleOutput,
-        findings: [{ severity: "warning", rule: "block-overlap", spec: "4", message: "drift" }],
+        findings: [{ severity: "warning", rule: "range-overlap", spec: "4", message: "drift" }],
       },
       outputSchema
     );
@@ -415,7 +584,7 @@ test("--init preserves existing blocks and config, adds after the highest block 
 		const plan = JSON.parse(preview.stdout)
 		assert.deepEqual(plan.kept, ["Kept"])
 		assert.deepEqual(plan.added, ["Added"])
-		assert.deepEqual(plan.ranges, { Kept: [300, 399], NotScanned: [900, 999], Added: [1000, 1099] })
+		assert.deepEqual(plan.ranges, { Kept: [300, 399], NotScanned: [900, 999], Added: [1100, 1199] })
 		assert.equal(readFileSync(file, "utf8"), original)
 		const result = runCli(["--init", dir], { cwd: dir })
 		assert.equal(result.status, 0, result.stderr)
@@ -427,7 +596,7 @@ test("--init preserves existing blocks and config, adds after the highest block 
 		assert.deepEqual(saved.ranges, plan.ranges)
 		const force = runCli(["--init", dir, "--force", "--json"], { cwd: dir })
 		assert.equal(force.status, 0, force.stderr)
-		assert.deepEqual(JSON.parse(force.stdout).ranges, { Added: [100, 199], Kept: [200, 299] })
+		assert.deepEqual(JSON.parse(force.stdout).ranges, { Added: [100, 199], Kept: [300, 399] })
 	} finally { rmSync(dir, { recursive: true, force: true }) }
 })
 
@@ -517,6 +686,108 @@ test("--init --output writes to a nested path, validates parent dir, and protect
 		const withoutInit = runCli(["examples/valid.codepact.config.json", "--output", nestedTarget])
 		assert.equal(withoutInit.status, 2)
 		assert.match(withoutInit.stderr, /--output can only be used with --init/)
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
+})
+
+test("--init --dry-run prints text preview, writes nothing, combines with --json, and requires --init", () => {
+	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-dry-run-"))
+	try {
+		const contracts = join(dir, "contracts")
+		mkdirSync(contracts)
+		writeFileSync(
+			join(contracts, "token.rs"),
+			"#[contracterror]\npub enum TokenError { NotInit = 100 }\n",
+		)
+		writeFileSync(
+			join(contracts, "router.rs"),
+			"#[contracterror]\npub enum RouterError { Bad = 200 }\n",
+		)
+
+		const textPreview = runCli(["--init", contracts, "--dry-run"], { cwd: dir })
+		assert.equal(textPreview.status, 0, textPreview.stderr)
+		assert.match(textPreview.stdout, /Would write .*codepact\.config\.json with 2 scanned block\(s\)\./)
+		assert.match(textPreview.stdout, /added RouterError 100-199/)
+		assert.match(textPreview.stdout, /added TokenError 300-399/)
+		assert.equal(existsSync(join(dir, "codepact.config.json")), false)
+
+		const jsonPreview = runCli(["--init", contracts, "--dry-run", "--json"], { cwd: dir })
+		assert.equal(jsonPreview.status, 0, jsonPreview.stderr)
+		const report = JSON.parse(jsonPreview.stdout)
+		assert.equal(report.written, null)
+		assert.equal(report.dryRun, true)
+		assert.deepEqual(report.ranges, { RouterError: [100, 199], TokenError: [300, 399] })
+		assert.equal(existsSync(join(dir, "codepact.config.json")), false)
+
+		const withoutInit = runCli(["examples/valid.codepact.config.json", "--dry-run"])
+		assert.equal(withoutInit.status, 2)
+		assert.match(withoutInit.stderr, /--force and --dry-run can only be used with --init/)
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
+})
+
+test("unknown top-level key exits 1 and reports unknown-key in text and JSON output", () => {
+	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-unknown-key-"))
+	try {
+		const file = join(dir, "unknown-key.json")
+		writeFileSync(file, JSON.stringify({ range: { TokenError: [100, 199] } }))
+
+		const textResult = runCli([file])
+		assert.equal(textResult.status, 1, textResult.stderr)
+		assert.match(textResult.stdout, /error: unknown-key/)
+		assert.match(textResult.stdout, /"range"/)
+
+		const jsonResult = runCli([file, "--json"])
+		assert.equal(jsonResult.status, 1, jsonResult.stderr)
+		const report = JSON.parse(jsonResult.stdout)
+		assert.equal(report.file, file)
+		assert.equal(report.summary.errors, 1)
+		assert.equal(report.findings.length, 1)
+		assert.equal(report.findings[0].severity, "error")
+		assert.equal(report.findings[0].rule, "unknown-key")
+		assert.match(report.findings[0].message, /"range"/)
+	} finally {
+		rmSync(dir, { recursive: true, force: true })
+	}
+})
+
+
+test("--check compares source enums and allocations and retains config checks", () => {
+	const dir = mkdtempSync(join(tmpdir(), "codepact-check-"))
+	try {
+		const contracts = join(dir, "contracts")
+		mkdirSync(contracts)
+		mkdirSync(join(contracts, "nested"))
+		writeFileSync(join(contracts, "nested", "errors.rs"), "#[contracterror]\npub enum TokenError { A = 100 }\n#[contracterror]\nenum ExtraError { B = 300 }\n")
+		const config = join(dir, "config.json")
+		writeFileSync(config, JSON.stringify({ ranges: { TokenError: [1, 99], GoneError: [300, 399] } }))
+		const result = runCli([config, "--check", contracts, "--json"])
+		assert.equal(result.status, 1, result.stderr)
+		const report = JSON.parse(result.stdout)
+		assert.deepEqual(report.findings.map((f) => f.rule).sort(), ["missing-allocation", "missing-enum", "reserved-range"])
+		assert.equal(report.summary.errors, 3)
+		writeFileSync(config, JSON.stringify({ ranges: { TokenError: [100, 199], ExtraError: [300, 399] } }))
+		assert.equal(runCli(["--check", contracts, config, "--strict"]).status, 0)
+		for (const args of [[config, "--check"], [config, "--check", join(dir, "missing")], [config, "--check", config], ["--init", contracts, "--check", contracts], [config, "--check", contracts, "--check", contracts]]) {
+			assert.equal(runCli(args).status, 2, args.join(" "))
+		}
+	} finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+test("--init refuses a directory with no Rust files, names it, and writes no config", () => {
+	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-no-rust-"))
+	try {
+		const contracts = join(dir, "no-rust-dir")
+		mkdirSync(contracts)
+		writeFileSync(join(contracts, "README.md"), "# not rust\n")
+
+		const result = runCli(["--init", contracts], { cwd: dir })
+		assert.equal(result.status, 2)
+		assert.ok(result.stderr.includes(contracts), `expected directory in stderr: ${result.stderr}`)
+		assert.match(result.stderr, /No #\[contracterror\] enums found/)
+		assert.equal(existsSync(join(dir, "codepact.config.json")), false)
 	} finally {
 		rmSync(dir, { recursive: true, force: true })
 	}

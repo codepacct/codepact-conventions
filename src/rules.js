@@ -21,10 +21,26 @@ const KNOWN_RULES = [
 	"implicit-discriminant",
 ]
 
+// Rust reserves these words even though they have identifier-shaped spelling.
+const RUST_KEYWORDS = new Set((
+	"as break const continue crate else enum extern false fn for if impl in let loop " +
+	"match mod move mut pub ref return self Self static struct super trait true type " +
+	"unsafe use where while async await dyn abstract become box do final macro override " +
+	"priv typeof unsized virtual yield try gen"
+).split(" "))
+
+function validEnumName(name) {
+	// Raw identifiers are deliberately rejected: the scanner and analyzer use
+	// unprefixed names as configuration keys, so r# would never match.
+	return name !== "_" && !RUST_KEYWORDS.has(name) &&
+		/^(?:\p{XID_Start}|_)(?:\p{XID_Continue})*$/u.test(name)
+}
+
 const ERROR_SEVERITY_RULES = new Set([
 	"duplicate-discriminant",
 	"code-collision",
 	"range-violation",
+	"range-overlap",
 ])
 
 function finding(severity, rule, spec, message) {
@@ -68,6 +84,11 @@ function validateConfig(config) {
 			)
 		} else {
 			for (const name of Object.keys(ranges)) {
+				if (!validEnumName(name)) {
+					findings.push(finding("error", "invalid-enum-name", "3",
+						JSON.stringify(name) + " is not a supported Rust enum identifier. " +
+						"Use a name such as TokenError; raw identifiers (r#...) are not supported as config keys."))
+				}
 				const block = parseBlock(name, ranges[name], findings)
 				if (block) blocks.push(block)
 			}
@@ -84,7 +105,7 @@ function validateConfig(config) {
 			findings.push(
 				finding(
 					"error",
-					"block-overlap",
+					"range-overlap",
 					"4",
 					a.name +
 						" owns " +

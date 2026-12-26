@@ -2,7 +2,22 @@
 
 ## [Unreleased]
 
-No unreleased changes.
+### Changed
+
+- SPEC rule 3 now allocates one block per `#[contracterror]` enum and
+  permits a shared enum in one designated, non-overlapping shared block,
+  with the warning that shared-block codes do not identify the producing
+  contract. Examples and migration docs updated to match.
+
+### Added
+
+- `--quiet` suppresses findings and the summary when validating a config. Exit
+  codes and `--json` output are unchanged.
+- `docs/RULES.md` documents every validator rule id with its severity, SPEC
+  rule and an example message.
+- `examples/shared-workspace/` fixture (`shared/`, `token/`, `router/`)
+  with a committed shared-example config, covered by tests proving
+  scanning/init discovers `CommonError` once with exactly one range.
 
 ## [0.2.0] - 2026-11-29
 

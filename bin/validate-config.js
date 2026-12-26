@@ -3,8 +3,9 @@
 /**
  * Validate a codepact.config.json against SPEC.md, or generate a starter file.
  *
- *   node bin/validate-config.js path/to/codepact.config.json [--strict] [--json]
- *   node bin/validate-config.js --init contracts/ [--start <n>] [--output <file>] [--json]
+ *   node bin/validate-config.js path/to/codepact.config.json [--strict] [--json] [--quiet]
+ *   node bin/validate-config.js --init contracts/ [--start <n>] [--output <file>] [--force] [--dry-run] [--json]
+ *   node bin/validate-config.js --explain <rule>
  *
  * Exit codes: 0 clean, 1 findings, 2 could not run.
  */
@@ -20,17 +21,21 @@ const VERSION = JSON.parse(
 ).version
 
 const USAGE = [
-	"Usage: validate-config <config.json> [--strict] [--json]",
-	"       validate-config --init <dir> [--start <n>] [--output <file>] [--json]",
+	"Usage: validate-config <config.json> [--strict] [--json] [--quiet] [--check <dir>]",
+	"       validate-config --init <dir> [--start <n>] [--output <file>] [--force] [--dry-run] [--json]",
+	"       validate-config --explain <rule>",
 	"",
 	"  --strict   Treat advice as failure.",
+	"  --check <dir> Compare allocations with contracterror enums in Rust sources.",
 	"  --json     Emit machine readable JSON.",
+	"  --quiet    Print no findings or summary; --json output is unchanged.",
 	"  --init     Scan a directory for #[contracterror] enums and write",
 	"             codepact.config.json in the current directory.",
 	"  --start <n> First low bound for --init (default: 100, minimum: 100).",
 	"  --output <file> Target path for --init (default: codepact.config.json).",
 	"  --force    Replace existing allocations when initializing.",
 	"  --dry-run  Show the proposed allocations without writing.",
+	"  --explain  Explain a rule id from SPEC.md.",
 	"  -v, --version  Print the version.",
 	"  -h, --help Show this message.",
 ].join("\n")
@@ -40,6 +45,69 @@ function fail(message) {
 	return 2
 }
 
+function getRuleExplanations() {
+	const spec = fs.readFileSync(path.join(__dirname, "..", "SPEC.md"), "utf8")
+	const explanations = new Map()
+	const sections = spec.split(/^### /m).slice(1)
+
+	for (const section of sections) {
+		const newline = section.indexOf("\n")
+		const heading = newline === -1 ? section : section.slice(0, newline)
+		const match = heading.match(/^(\d+)\. (.+?) — `([^`]+)`$/)
+		if (!match) continue
+
+		const body = newline === -1 ? "" : section.slice(newline + 1)
+		const why = body.match(/^\*\*Why it matters:\*\* (.+)$/m)
+		const fix = body.match(/^\*\*Fix:\*\* (.+)$/m)
+		if (!why || !fix) {
+			throw new Error('Rule explanation in SPEC.md is missing "Why it matters" or "Fix": ' + heading)
+		}
+
+		explanations.set(match[3], {
+			title: match[2],
+			section: match[1],
+			why: why[1],
+			fix: fix[1],
+		})
+	}
+
+	return explanations
+}
+
+function explain(ruleId) {
+	let explanations
+	try {
+		explanations = getRuleExplanations()
+	} catch (error) {
+		return fail("Could not read rule explanations: " + error.message)
+	}
+
+	const explanation = explanations.get(ruleId)
+	if (!explanation) {
+		return fail(
+			"Unknown rule id: " +
+				ruleId +
+				"\nValid rule ids: " +
+				Array.from(explanations.keys()).sort().join(", "),
+		)
+	}
+
+	process.stdout.write(
+		"Rule: " +
+			ruleId +
+			"\nTitle: " +
+			explanation.title +
+			"\nSpec section: " +
+			explanation.section +
+			"\nWhy it matters: " +
+			explanation.why +
+			"\nFix: " +
+			explanation.fix +
+			"\n",
+	)
+	return 0
+}
+
 function collectRustFiles(root) {
 	const found = []
 	const stack = [root]
@@ -47,6 +115,7 @@ function collectRustFiles(root) {
 
 	while (stack.length > 0) {
 		const current = stack.pop()
+		if (current !== root && fs.lstatSync(current).isSymbolicLink()) continue
 		const stats = fs.statSync(current)
 		if (stats.isDirectory()) {
 			for (const entry of fs.readdirSync(current)) {
@@ -63,9 +132,14 @@ function collectRustFiles(root) {
 
 function starterRanges(names, start = 100) {
 	const ranges = {}
-	let low = start
+	let low = Math.ceil(start / 100) * 100
 	for (const name of names) {
-		ranges[name] = [low, low + 99]
+		Object.defineProperty(ranges, name, {
+			value: [low, low + 99],
+			enumerable: true,
+			writable: true,
+			configurable: true,
+		})
 		low += 200
 	}
 	return ranges
@@ -117,11 +191,12 @@ function init(directory, json, start = 100, force = false, dryRun = false, outpu
 	const kept = names.filter((name) => Object.hasOwn(config.ranges, name))
 	const added = names.filter((name) => !Object.hasOwn(config.ranges, name))
 	let low = start
-	for (const block of Object.values(config.ranges)) low = Math.max(low, block[1] + 1)
+	for (const block of Object.values(config.ranges)) low = Math.max(low, block[1] + 101)
+	const generatedRanges = starterRanges(added, low)
 	for (const name of added) {
-		if (low + 99 > 4294967295) return fail("Not enough u32 codes remain to allocate " + name + ".")
-		Object.defineProperty(config.ranges, name, { value: [low, low + 99], enumerable: true, writable: true, configurable: true })
-		low += 100
+		const range = generatedRanges[name]
+		if (range[1] > 4294967295) return fail("Not enough u32 codes remain to allocate " + name + ".")
+		Object.defineProperty(config.ranges, name, { value: range, enumerable: true, writable: true, configurable: true })
 	}
 	if (!dryRun) {
 		try {
@@ -161,12 +236,26 @@ function main(argv) {
 
 	const strict = args.includes("--strict")
 	const json = args.includes("--json")
+	const quiet = args.includes("--quiet")
 	const initIndex = args.indexOf("--init")
 	const startIndex = args.indexOf("--start")
 	const outputIndex = args.indexOf("--output")
 	const force = args.includes("--force")
 	const dryRun = args.includes("--dry-run")
-	const known = new Set(["--strict", "--json", "--init", "--start", "--output", "--force", "--dry-run"])
+	const explainIndex = args.indexOf("--explain")
+	const checkIndex = args.indexOf("--check")
+	const known = new Set([
+		"--strict",
+		"--json",
+		"--quiet",
+		"--init",
+		"--start",
+		"--output",
+		"--force",
+		"--dry-run",
+		"--explain",
+		"--check",
+	])
 
 	for (let i = 0; i < args.length; i++) {
 		const argument = args[i]
@@ -196,6 +285,13 @@ function main(argv) {
 		consumedIndices.add(startIndex + 1)
 	}
 
+	if (explainIndex !== -1) {
+		if (args.length !== 2 || explainIndex !== 0 || !args[1] || args[1].startsWith("-")) {
+			return fail("--explain requires exactly one rule id.\n" + USAGE)
+		}
+		return explain(args[1])
+	}
+
 	if (outputIndex !== -1) {
 		if (initIndex === -1) {
 			return fail("--output can only be used with --init.\n" + USAGE)
@@ -209,8 +305,20 @@ function main(argv) {
 		consumedIndices.add(outputIndex + 1)
 	}
 
+	if (checkIndex !== -1 && initIndex !== -1) return fail("--check cannot be combined with --init.\n" + USAGE)
+	let checkDir = null
+	if (checkIndex !== -1) {
+		if (args.lastIndexOf("--check") !== checkIndex || !args[checkIndex + 1] || args[checkIndex + 1].startsWith("-")) {
+			return fail("--check requires exactly one directory.\n" + USAGE)
+		}
+		checkDir = args[checkIndex + 1]
+		consumedIndices.add(checkIndex)
+		consumedIndices.add(checkIndex + 1)
+	}
+
 	if (initIndex !== -1) {
 		if (strict) return fail("--strict is only supported when validating a config.\n" + USAGE)
+		if (quiet) return fail("--quiet is only supported when validating a config.\n" + USAGE)
 		const directory = args[initIndex + 1]
 		if (!directory || directory.startsWith("-")) {
 			return fail("--init requires a directory.\n" + USAGE)
@@ -230,7 +338,7 @@ function main(argv) {
 
 	if (force || dryRun) return fail("--force and --dry-run can only be used with --init.\n" + USAGE)
 
-	const positional = args.filter((entry) => !entry.startsWith("-"))
+	const positional = args.filter((entry, index) => !entry.startsWith("-") && !consumedIndices.has(index))
 	if (positional.length === 0) {
 		return fail("No config file given.\n" + USAGE)
 	}
@@ -247,6 +355,28 @@ function main(argv) {
 	}
 
 	const findings = validateConfig(parsed)
+	if (checkDir !== null) {
+		let names
+		try {
+			if (!fs.statSync(checkDir).isDirectory()) throw new Error("not a directory")
+			names = new Set()
+			for (const file of collectRustFiles(checkDir)) {
+				for (const name of findErrorEnums(fs.readFileSync(file, "utf8"))) names.add(name)
+			}
+		} catch (error) {
+			return fail('Could not scan "' + checkDir + '": ' + error.message)
+		}
+		const ranges = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed.ranges : null
+		if (ranges === undefined || (ranges && typeof ranges === "object" && !Array.isArray(ranges))) {
+			const allocations = new Set(Object.keys(ranges || {}))
+			for (const name of [...names].sort()) {
+				if (!allocations.has(name)) findings.push({ severity: "error", rule: "missing-allocation", spec: "-", message: name + " is defined in source but has no allocated block." })
+			}
+			for (const name of [...allocations].sort()) {
+				if (!names.has(name)) findings.push({ severity: "error", rule: "missing-enum", spec: "-", message: name + " has an allocated block but no enum was found in source." })
+			}
+		}
+	}
 	const counts = summarize(findings)
 	const failed = counts.errors > 0 || (strict && counts.advice > 0)
 
@@ -254,7 +384,7 @@ function main(argv) {
 		process.stdout.write(
 			JSON.stringify({ file: target, findings, summary: counts, strict }, null, 2) + "\n",
 		)
-	} else {
+	} else if (!quiet) {
 		for (const entry of findings) {
 			const spec = entry.spec === "-" ? "" : " [SPEC rule " + entry.spec + "]"
 			process.stdout.write(entry.severity + ": " + entry.rule + spec + "\n  " + entry.message + "\n")

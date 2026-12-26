@@ -21,6 +21,8 @@ caught by luck.
 - **[schema/validate-output.schema.json](schema/validate-output.schema.json)**:
   JSON Schema for the validator's `--json` output.
 - **`bin/validate-config.js`**: checks the things a schema cannot express.
+- **[docs/RULES.md](docs/RULES.md)**: every validator rule id, with its
+  severity, SPEC rule and an example message.
 - **[docs/EXAMPLES.md](docs/EXAMPLES.md)**: worked allocations for common
   workspace shapes.
 - **[docs/MIGRATION.md](docs/MIGRATION.md)**: step-by-step adoption for an
@@ -55,33 +57,48 @@ If you already have `#[contracterror]` enums, the validator can produce a first
 allocation for you:
 
 ```bash
-node bin/validate-config.js --init contracts/ [--start <n>] [--output <file>] [--force] [--dry-run]
+node bin/validate-config.js --init contracts/ [--start <n>] [--output <file>] [--force] [--dry-run] [--json]
 ```
 
 This scans `.rs` files under the directory, finds bare and qualified
 `#[contracterror]` attributes, and writes `codepact.config.json` in the current
 directory (or the path given to `--output <file>`, whose parent directory must
 already exist). Blocks are 100 codes wide, starting at 100 by default. Pass
-`--start <n>` (with `n >= 100`) to set a different minimum start. Existing
+`--start <n>` (with `n >= 100`) to set a different minimum start; generated
+starts are rounded up to a multiple of 100. Existing
 allocations and other configuration are preserved, including ranges for enums
 not found in the scan; new blocks follow the highest existing range. The output
-reports added and kept enums. Use `--dry-run` to preview without writing, or
-`--force` to regenerate from scratch. Blocks are adjacent by default; review
-them and leave growth gaps where needed before committing.
+reports added and kept enums. Use `--dry-run` to preview the generated config
+without writing (combine with `--json` for machine-readable output), or
+`--force` to regenerate from scratch. Generated blocks are separated by at
+least one unused 100-code block, for example `100-199`, `300-399`, `500-599`.
+Review the allocations before committing.
 
 ## Validate the allocation itself
 
 ```bash
-node bin/validate-config.js codepact.config.json [--strict] [--json]
+node bin/validate-config.js codepact.config.json [--strict] [--json] [--quiet] [--check <dir>]
 node bin/validate-config.js --help
 ```
 
 Pass exactly one config file path, optionally with `--strict` (treat advisory
 notes as failures), `--json` (machine readable output), or `-h` / `--help`.
+Use `--quiet` when only the exit code matters: it prints no findings or summary.
+Exit codes and `--json` output are unchanged, and problems that exit with code
+`2` are still reported on stderr.
+Use `--check contracts/` to also compare scanned `#[contracterror]` enum names
+with `ranges`: an enum without an allocation or an allocation without an enum
+is an error. The scan covers Rust files recursively and skips build directories.
+The config-only validation still runs.
+
 Unknown flags, missing paths, extra positional arguments, unreadable files, and
 malformed JSON exit with code `2`.
 
 See [`examples/README.md`](examples/README.md) for documented configurations covering valid spaced allocations, overlapping blocks, and adjacent blocks with no growth gap, and run `npm test` to exercise every example offline against both the local JSON Schema and the validator.
+
+Range keys must be Rust enum identifiers, such as `TokenError`. Raw identifiers
+with an `r#` prefix are rejected as config keys because the scanner and analyzer
+use unprefixed names.
 
 A JSON Schema can say a block is two integers. It cannot say that two blocks
 overlap, that a block sits in the reserved `0-99` range, or that you allocated
@@ -92,7 +109,7 @@ are checked here.
 ```text
 error: reserved-range [SPEC rule 2]
   ScaffoldError begins at 1, inside the reserved 0-99 block.
-error: block-overlap [SPEC rule 4]
+error: range-overlap [SPEC rule 4]
   RouterError owns 200-320 and FactoryError owns 300-399.
 advice: gapless-allocation [SPEC rule 5]
   PairError ends at 449 and StakingError begins at 450 with no gap.
