@@ -275,11 +275,11 @@ function main(argv) {
 		}
 		const rawStart = args[startIndex + 1]
 		if (rawStart === undefined || !/^-?\d+$/.test(rawStart)) {
-			return fail("--start requires an integer >= 100.\n" + USAGE)
+			return fail("--start requires a multiple of 100 >= 100.\n" + USAGE)
 		}
 		start = Number(rawStart)
-		if (!Number.isSafeInteger(start) || start < 100) {
-			return fail("--start must be an integer >= 100.\n" + USAGE)
+		if (!Number.isSafeInteger(start) || start < 100 || start % 100 !== 0) {
+			return fail("--start must be a multiple of 100 >= 100.\n" + USAGE)
 		}
 		consumedIndices.add(startIndex)
 		consumedIndices.add(startIndex + 1)
