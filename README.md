@@ -135,6 +135,16 @@ node bin/validate-config.js codepact.config.json --json
 This is intended for a CI step that wants to render its own report. The exit
 code is still the source of truth.
 
+To record which validator version ran, combine `--version` with `--json`:
+
+```bash
+node bin/validate-config.js --version --json
+```
+
+```json
+{"version":"0.2.0"}
+```
+
 ## The rule no tool can enforce
 
 Spec rule 6: a published code must never be reused or repurposed. Renaming a
