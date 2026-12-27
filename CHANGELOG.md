@@ -11,6 +11,7 @@
 
 ### Added
 
+- `--version --json` prints the version as `{"version":"..."}`.
 - `--quiet` suppresses findings and the summary when validating a config. Exit
   codes and `--json` output are unchanged.
 - `docs/RULES.md` documents every validator rule id with its severity, SPEC
