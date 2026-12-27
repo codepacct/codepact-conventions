@@ -792,3 +792,18 @@ test("--init refuses a directory with no Rust files, names it, and writes no con
 		rmSync(dir, { recursive: true, force: true })
 	}
 })
+
+test("--version --json prints the package version as JSON and --version stays plain text", () => {
+	const { version } = require("../package.json")
+	for (const args of [["--version", "--json"], ["--json", "--version"], ["-v", "--json"]]) {
+		const result = runCli(args)
+		assert.equal(result.status, 0, result.stderr)
+		assert.equal(result.stdout, JSON.stringify({ version }) + "\n")
+		assert.equal(result.stderr, "")
+	}
+	for (const flag of ["--version", "-v"]) {
+		const result = runCli([flag])
+		assert.equal(result.status, 0, result.stderr)
+		assert.equal(result.stdout, version + "\n")
+	}
+})
