@@ -46,7 +46,7 @@ Add one line to your config and your editor will validate it:
   "$schema": "https://raw.githubusercontent.com/codepacct/codepact-conventions/main/schema/codepact.config.schema.json",
   "ranges": {
     "TokenError": [100, 199],
-    "RouterError": [200, 299]
+    "RouterError": [300, 399]
   }
 }
 ```

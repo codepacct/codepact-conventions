@@ -345,7 +345,7 @@ test("--init writes a starter config and keeps existing allocations", () => {
 	}
 })
 
-test("--init --start sets the first low bound and rejects values below 100", () => {
+test("--init --start sets the first low bound and rejects values below 100 or non-multiples of 100", () => {
 	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-start-"))
 	const previous = process.cwd()
 	try {
@@ -357,20 +357,20 @@ test("--init --start sets the first low bound and rejects values below 100", () 
 		)
 		writeFileSync(
 			join(contracts, "router.rs"),
-			"#[contracterror]\npub enum RouterError { Bad = 1110 }\n",
+			"#[contracterror]\npub enum RouterError { Bad = 1200 }\n",
 		)
 		process.chdir(dir)
 
-		for (const badStart of ["99", "0", "-10", "abc"]) {
+		for (const badStart of ["99", "0", "-10", "150", "1001", "abc"]) {
 			const invalid = runCli(["--init", contracts, "--start", badStart])
 			assert.equal(invalid.status, 2)
-			assert.match(invalid.stderr, /--start (must be|requires) an integer >= 100/)
+			assert.match(invalid.stderr, /--start (must be|requires) a multiple of 100 >= 100/)
 			assert.ok(!existsSync(join(dir, "codepact.config.json")))
 		}
 
 		const missingValue = runCli(["--init", contracts, "--start"])
 		assert.equal(missingValue.status, 2)
-		assert.match(missingValue.stderr, /--start requires an integer >= 100/)
+		assert.match(missingValue.stderr, /--start requires a multiple of 100 >= 100/)
 
 		const custom = runCli(["--init", contracts, "--start", "1001", "--json"])
 		assert.equal(custom.status, 0, custom.stderr)
