@@ -36,7 +36,7 @@ const USAGE = [
 	"  --force    Replace existing allocations when initializing.",
 	"  --dry-run  Show the proposed allocations without writing.",
 	"  --explain  Explain a rule id from SPEC.md.",
-	"  -v, --version  Print the version.",
+	"  -v, --version  Print the version. Add --json for {\"version\":\"...\"}.",
 	"  -h, --help Show this message.",
 ].join("\n")
 
@@ -230,7 +230,7 @@ function main(argv) {
 		return 0
 	}
 	if (args.includes("-v") || args.includes("--version")) {
-		process.stdout.write(VERSION + "\n")
+		process.stdout.write((args.includes("--json") ? JSON.stringify({ version: VERSION }) : VERSION) + "\n")
 		return 0
 	}
 
