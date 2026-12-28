@@ -386,14 +386,18 @@ test("--init --start sets the first low bound and rejects values below 100", () 
 
 test("--init reports a directory with no error enums", () => {
 	const dir = mkdtempSync(join(tmpdir(), "codepact-conv-empty-"))
-	const previous = process.cwd()
 	try {
-		process.chdir(dir)
-		const result = runCli(["--init", dir])
+		const contracts = join(dir, "contracts")
+		mkdirSync(contracts)
+		writeFileSync(join(contracts, "README.md"), "No Rust source here.\n")
+
+		const result = runCli(["--init", contracts], { cwd: dir })
 		assert.equal(result.status, 2)
 		assert.match(result.stderr, /No #\[contracterror\] enums found/)
+		assert.ok(result.stderr.includes(contracts))
+		assert.equal(result.stdout, "")
+		assert.equal(existsSync(join(dir, "codepact.config.json")), false)
 	} finally {
-		process.chdir(previous)
 		rmSync(dir, { recursive: true, force: true })
 	}
 })
